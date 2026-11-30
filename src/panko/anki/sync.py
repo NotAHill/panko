@@ -19,6 +19,7 @@ from panko.media import audio
 from panko.store import Store
 
 PREFIX = "_panko_proto_"
+INFO_BATCH = 100      # the add-on refuses more notes than this in one notes_info
 MEDIA_DIRS = [ROOT / "assets" / "sandbox" / "media", ROOT / "data" / "media", audio.MEDIA]
 
 
@@ -67,8 +68,8 @@ def _media_in_collection() -> set[str]:
     from panko.anki.export import _note_ids
     ids = _note_ids('"PankoID:_*"')
     used: set[str] = set()
-    for i in range(0, len(ids), 200):
-        used |= _media_names(tool("notes_info", {"notes": ids[i:i + 200]}).get("notes", []))
+    for i in range(0, len(ids), INFO_BATCH):
+        used |= _media_names(tool("notes_info", {"notes": ids[i:i + INFO_BATCH]}).get("notes", []))
     return used
 
 

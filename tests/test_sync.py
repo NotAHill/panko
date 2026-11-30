@@ -47,6 +47,7 @@ class FakeAnki:
                 self.notes[n["id"]]["fields"].update(n["fields"])
             return {}
         if name == "notes_info":                              # like the add-on: notes not there are left out
+            assert len(args["notes"]) <= 100, "the add-on refuses more than 100 notes per call"
             return {"notes": [{"noteId": n, "cards": [1, 2], "fields": {k: {"value": v} for k, v in
                                                                       self.notes[n]["fields"].items()}}
                               for n in args["notes"] if n in self.notes]}
@@ -116,6 +117,8 @@ def test_media_another_pankos_cards_use_is_kept(anki, tmp_path, monkeypatch):
     s.put({"id": "dw-1", "kind": "word", "variety": "darija", "ar": "كاس", "gloss": "glass",
            "image": {"file": "_panko_photo_dw-1.jpg"}}, status="active")
     anki.notes[99] = {"fields": {"PankoID": "iw-1", "Picture": '<img src="_panko_proto_iw-1.jpg">'}}
+    for n in range(1000, 1250):                             # more notes than one notes_info call takes
+        anki.notes[n] = {"fields": {"PankoID": f"iw-{n}"}}
     anki.media.update({"_panko_proto_iw-1.jpg": True, "_panko_proto_old.jpg": True})
     sync.sync(s, Silent())
     assert "_panko_proto_iw-1.jpg" in anki.media and "_panko_proto_old.jpg" not in anki.media
