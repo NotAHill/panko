@@ -21,6 +21,7 @@ H = {"X-Panko": "1"}
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")          # never the real key, never the network
     monkeypatch.setattr(work, "WORK", tmp_path / "work")
     monkeypatch.setattr(work, "PAGES", tmp_path / "pages")
     db = tmp_path / "t.db"

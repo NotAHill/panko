@@ -150,3 +150,27 @@ def test_unknown_note_type_passes_the_whole_note(tmp_path):
         "Hint": "Recall the word.", "Word": "بزاف", "Meaning": "a lot"}}]}, ensure_ascii=False))
     _, [r] = rows(p)
     assert r["ar"] == "بزاف" and r["fields"]["Meaning"] == "a lot" and work.deck_row(r)["fields"]
+
+
+def test_a_standard_language_deck_keeps_its_variety_and_its_root_forms(setup, tmp_path):
+    """A Fusha deck in a Darija learner's Panko: the reader is told what it teaches (the deck prompt would otherwise
+    drop standard-language words), items default to that variety, and root, form and masdar reach the store."""
+    s = setup
+    deck = tmp_path / "aby.json"
+    deck.write_text(json.dumps({"deck": "ABY 2", "notes": [{"nid": 7, "studied": True, "fields": {
+        "Front": "قَصَدَ \\ يَقْصِدُ \\ اِقْصِدْ \\ قَصْدٌ", "Back": "To intend", "Form": "I", "Root": "ق ص د"}}]},
+        ensure_ascii=False))
+    with pytest.raises(ValueError, match="no variety"):
+        work.add_source(str(deck), "deck", "ABY", variety="klingon")
+    src = work.add_source(str(deck), "deck", "ABY", sid="aby", variety="fusha")
+    assert src["variety"] == "fusha"
+    assert '"fusha"' in work.page("aby", "d001")["about"] and "never drop" in pipeline._source_note(src)
+    item = {"kind": "word", "ar": "قَصَدَ", "tl": "", "gloss": "to intend", "pos": "verb", "present": "يَقْصِدُ",
+            "imperative": "اِقْصِدْ", "masdar": "قَصْد", "root": "ق ص د", "form": "I", "pattern": "فَعَلَ",
+            "examples": [{"ar": "ماذا تَقْصِدُ؟", "en": "What do you mean?", "source": "written by Panko, not yet checked"}],
+            "origin": {"deck": "aby", "nid": 7, "studied": True},
+            "verdict": {"verdict": "ok", "summary": "fine"}, "picture": {"choice": "skip"}}
+    assert work.submit("aby", "d001", {"items": [item]})["ok"]
+    work.ingest_source("aby", s)
+    e = next(e for e in s.entries(None) if e["ar"] == "قَصَدَ")
+    assert e["variety"] == "fusha" and (e["root"], e["form"], e["masdar"]) == ("ق ص د", "I", "قَصْد")

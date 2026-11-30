@@ -20,7 +20,10 @@ An item is one word (`kind: "word"`) or one phrase or short sentence a learner w
   whose meaning comes with a fixed preposition keeps it in the headword{{#ex_fixed_prep}} ({{ex_fixed_prep}}){{/ex_fixed_prep}},
   a verb that merely often takes one doesn't;
   `present` is the 1st-person singular present{{#ex_present}} ({{ex_present}}){{/ex_present}} and `imperative` the
-  2nd-person singular, when known.
+  2nd-person singular, when known. Keep the source's own forms when it gives them (some sources list the
+  3rd-person present instead).
+  In a language built on roots, also `root` (the root letters separated by spaces), `pattern`, `form` (the verb
+  form, I–X) and `masdar` (the verbal noun) when the source gives them or you are sure; otherwise `""`.
 - Phrases: `usage` is one short sentence on when you'd say it, only if the source explains it or it's useful.
 - `examples`: every word needs one example sentence containing it, used in this sense: `{ar, tl, en, source}`.
   Prefer a sentence from the source itself (`source`: "source"); otherwise write one short, natural sentence

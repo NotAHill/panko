@@ -26,7 +26,8 @@ POS = enum("noun", "verb", "adjective", "adverb", "preposition", "pronoun", "con
 
 ITEM_FIELDS = dict(
     kind=enum("word", "phrase"), variety=S, ar=S, tl=S, tl_alt=S, gloss=S, gloss_note=S, pos=POS,
-    gender=enum("m", "f", ""), plural=S, present=S, imperative=S, literal=S, usage=S, notes=S,
+    gender=enum("m", "f", ""), plural=S, present=S, imperative=S, root=S, pattern=S, form=S, masdar=S,
+    literal=S, usage=S, notes=S,
     examples=arr(EXAMPLE), related=arr(RELATED), tags=S_,
 )
 CONFIDENCE = obj(confidence=enum("high", "medium", "low"), why=S)

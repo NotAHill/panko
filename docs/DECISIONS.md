@@ -682,3 +682,14 @@ changing nothing, when none are there. A note deleted in Anki is listed (`delete
 on. Media cleanup runs after the notes are written and keeps every `_panko_proto_` file any note in the collection
 uses, so a local Panko and the add-on's server Panko can share one Anki (both use that prefix). Deleted files go to
 Anki's media trash.
+
+## A source can teach another variety; Fusha items keep root, form and masdar (2026-11-30)
+Reading the learner's Fusha decks showed three gaps. The deck prompt, worded for the main variety, drops
+"standard-language-only words", which is every row of a Fusha deck; the submit schema had no place for the root,
+pattern, verb form and masdar that Fusha cards show and Fusha decks give; and a new item was asked for a
+transliteration even in a variety whose cards show none (`[learner.translit] none_for`). Now `work add --variety V`
+(and `panko_add_source(variety=)`) records what a source teaches: its units say so to the reader (`about` on the
+page, and the source note in API mode: judge rows as that variety, never drop a word for being it), and its items
+default to it at submit and ingest. `root`, `pattern`, `form`, `masdar` are item fields in both modes, and no
+transliteration is required for a `none_for` variety. Token counting for estimates falls back to a rough count when
+the key is bad or there's no network, and the hub tests no longer see the real key.

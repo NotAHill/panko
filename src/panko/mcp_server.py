@@ -95,15 +95,18 @@ def panko_sources() -> dict:
 @tool()
 def panko_add_source(path: str, kind: str, title: str, id: str = "", date: str = "", trust: int = 70,
                      page_offset: int = 0, first_page: int = 1, last_page: int = 0, tracks: list[str] | None = None,
-                     speakers: list[str] | None = None, learner: str = "", transcript: str = "") -> dict:
+                     speakers: list[str] | None = None, learner: str = "", transcript: str = "",
+                     variety: str = "") -> dict:
     """Register a PDF, a folder of page photos, a text transcript, an exported deck (.json) or a lesson recording
     (path absolute or relative to the Panko folder). kind: textbook | teacher-sheet | lesson | media | notes.
     trust 0-100 (teacher material high, shared decks low). PDFs: page_offset = PDF page number minus printed page
     number; first_page/last_page limit the range. Recordings: tracks = more files of the same session (one per mic),
     speakers = a name per track (or per speaker, for one track), learner = which name is the learner, transcript = a
-    speech-to-text JSON already made. A recording without one needs `panko_transcribe` before its units exist."""
+    speech-to-text JSON already made. A recording without one needs `panko_transcribe` before its units exist.
+    variety = what it teaches when that isn't the learner's main variety (e.g. a standard-language deck)."""
     s = work.add_source(path, kind, title, id, date, trust, page_offset=page_offset, first=first_page, last=last_page,
-                        tracks=tracks or [], speakers=speakers or [], learner=learner, transcript=transcript)
+                        tracks=tracks or [], speakers=speakers or [], learner=learner, transcript=transcript,
+                        variety=variety)
     units = f"{len(s['units'])} ({s['units'][0]}…{s['units'][-1]})" if s["units"] else "none yet: transcribe it first"
     return {k: v for k, v in s.items() if k != "files"} | {"units": units}
 

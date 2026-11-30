@@ -80,6 +80,7 @@ def _main(argv=None):
     wa.add_argument("--id", default="")
     wa.add_argument("--date", default="")
     wa.add_argument("--trust", type=int, default=70, help="0-100: teacher material high, shared decks low")
+    wa.add_argument("--variety", default="", help="what it teaches, when not your main variety (a Fusha deck: fusha)")
     wa.add_argument("--page-offset", type=int, default=0, help="PDF page number minus printed page number")
     wa.add_argument("--first", type=int, default=1, help="first PDF page to work on")
     wa.add_argument("--last", type=int, default=0, help="last PDF page to work on")
@@ -549,7 +550,7 @@ def _work(args, parser):
         s = work.add_source(args.path, args.kind, args.title, args.id, args.date, args.trust,
                             page_offset=args.page_offset, first=args.first, last=args.last, tracks=args.track,
                             speakers=[x.strip() for x in args.speakers.split(",") if x.strip()],
-                            learner=args.learner, transcript=args.transcript)
+                            learner=args.learner, transcript=args.transcript, variety=args.variety)
         if not s["units"]:
             print(f"{s['id']}: a recording of {s['duration'] / 60:.1f} min; next: panko work transcribe {s['id']} "
                   "--estimate (or add it again with --transcript FILE)")

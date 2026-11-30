@@ -26,7 +26,8 @@ VERDICT_KEYS = ("verdict", "region", "urban_rural", "register", "usual_word", "l
 
 def _source_note(s: dict) -> str:
     if s["type"] == "deck":
-        return f"{s['title']}, an old shared deck ({s.get('deck', '')})"
+        note = work.variety_note(s)
+        return f"{s['title']}, an old shared deck ({s.get('deck', '')})" + (f"; {note}" if note else "")
     if s["type"] == "audio":
         who = f"; {s['learner']} is the learner, so their lines may contain mistakes" if s.get("learner") else ""
         return (f"{s['title']} ({s['kind']}), a recording transcribed by speech-to-text: words can be misheard or "

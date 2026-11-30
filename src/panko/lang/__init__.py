@@ -138,10 +138,11 @@ def layer_note(state: str, variety: str | None = None) -> str:
     return LAYER_NOTES.get(state, "").format(script=t[0] if len(t) == 1 else "the target script")
 
 
-def romanised() -> bool:
+def romanised(variety: str | None = None) -> bool:
     """Does the learner want a romanisation (`tl`)? Not when `[learner.translit] main` is set to "" (a language
-    written in Latin letters already)."""
-    return _learner().get("translit", {}).get("main", "x") != ""
+    written in Latin letters already), nor for a variety in `none_for` (its cards show only the script)."""
+    t = _learner().get("translit", {})
+    return t.get("main", "x") != "" and not (variety and variety in t.get("none_for", []))
 
 
 def default_variety() -> str:

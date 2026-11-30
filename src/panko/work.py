@@ -78,19 +78,27 @@ def source(sid: str) -> dict:
 
 def add_source(path: str, kind: str, title: str, sid: str = "", date: str = "", trust: int = 70, tag: str = "",
                page_offset: int = 0, first: int = 1, last: int = 0, tracks: list[str] = (), speakers: list[str] = (),
-               learner: str = "", transcript: str = "") -> dict:
+               learner: str = "", transcript: str = "", variety: str = "") -> dict:
     """Register a source. `kind`: textbook | teacher-sheet | lesson | media | notes (free text, stored on sightings).
     PDFs: `page_offset` = PDF page − printed page; `first`/`last` limit the PDF pages worked on.
     Recordings: `tracks` = more files of the same session recorded separately (each mic its own file), `speakers` =
     a name per track, or per diarized speaker when there's one track; `learner` = the name that is the learner, whose
     voice is never used for a clip; `transcript` = a speech-to-text JSON you already have (ElevenLabs format), so
-    nothing is paid for. Without one, run `transcribe` before working through it."""
+    nothing is paid for. Without one, run `transcribe` before working through it. `variety`: what the source teaches
+    when it isn't the learner's main variety (a standard-language deck): its items default to it and the reader is told."""
+    if variety:
+        from panko.config import settings
+        known = settings().get("learner", {}).get("varieties", [])
+        if variety not in known:
+            raise ValueError(f"no variety {variety!r} in [learner] (varieties: {', '.join(known)})")
     p = _abs(path)
     if not p.exists():
         raise FileNotFoundError(f"{p} does not exist")
     sid = sid or slug(title)
     s = {"id": sid, "kind": kind, "title": title, "date": date, "trust": trust, "tag": tag or sid,
          "path": str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p), "added": _now()}
+    if variety:
+        s["variety"] = variety
     if p.suffix.lower() == ".pdf":
         info = subprocess.run(["pdfinfo", str(p)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
         n = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
@@ -227,6 +235,15 @@ def book_page(s: dict, unit: str) -> int | None:
     return int(unit[1:]) - s.get("page_offset", 0)
 
 
+def variety_note(s: dict) -> str:
+    """What the reader is told about a source that teaches another variety than the learner's main one."""
+    v = s.get("variety", "")
+    if not v:
+        return ""
+    return (f'its rows teach the {v} variety: every item\'s `variety` is "{v}"; judge each row as {v} (spelling, '
+            f'marks, forms, meaning), not as another variety, and never drop a word for being {v}')
+
+
 def page(sid: str, unit: str, dpi: int = 110) -> dict:
     """One unit to read: {unit, page (printed page number), image (path or None), text}."""
     s = source(sid)
@@ -268,7 +285,10 @@ def page(sid: str, unit: str, dpi: int = 110) -> dict:
         i = (int(unit[1:]) - 1) * DECK_ROWS
         rs = json.loads((WORK / sid / "rows.json").read_text(encoding="utf-8"))[i:i + DECK_ROWS]
         text = "\n".join(json.dumps(deck_row(r), ensure_ascii=False) for r in rs)
-        return {"source": sid, "unit": unit, "page": None, "image": None, "text": text, "rows": rs}
+        out = {"source": sid, "unit": unit, "page": None, "image": None, "text": text, "rows": rs}
+        if s.get("variety"):
+            out["about"] = variety_note(s)
+        return out
     else:
         lines = p.read_text(encoding="utf-8").splitlines()
         i = (int(unit[1:]) - 1) * CHUNK_LINES
@@ -381,7 +401,7 @@ def validate(data: dict) -> list[str]:
             errs.append(f"{where}: `ar` must be in {lang.label(it.get('variety'))}")
         if it.get("known") or it.get("known_id"):
             continue
-        if not it.get("tl") and lang.romanised():
+        if not it.get("tl") and lang.romanised(it.get("variety")):
             errs.append(f"{where}: a new item needs `tl`")
         if "verdict" not in it:
             errs.append(f"{where}: a new item needs a `verdict` (the check step); known items set `known: true`")
@@ -411,6 +431,9 @@ def submit(sid: str, unit: str, data: dict | str) -> dict:
         except json.JSONDecodeError as e:
             return {"ok": False, "errors": [f"not valid JSON: {e}"]}
     data = _normalise(data)
+    v = source(sid).get("variety")
+    if v and isinstance(data.get("items"), list):        # a source that teaches another variety: its items default to it
+        data["items"] = [{**it, "variety": it.get("variety") or v} if isinstance(it, dict) else it for it in data["items"]]
     errs = validate(data)
     if errs:
         return {"ok": False, "errors": errs, "hint": "fix these and submit the whole unit again"}
@@ -470,7 +493,7 @@ def ingest_source(sid: str, store=None, units: list[str] | None = None) -> dict:
 
     store = store or Store()
     s = source(sid)
-    variety0 = lang.default_variety()
+    variety0 = s.get("variety") or lang.default_variety()
     todo = [u for u, st in state(sid).items() if st in ("submitted", "held") and (not units or u in units)]
     index = Index(store.entries(None))
     rep = {"source": sid, "units": todo, "new": 0, "known": 0, "dropped": 0, "merged": 0, "homographs": [],

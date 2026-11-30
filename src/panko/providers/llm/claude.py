@@ -113,7 +113,10 @@ class Claude(LLM):
     def count_tokens(self, a: Ask) -> int | None:
         body = self.params(a)
         body.pop("max_tokens")
-        return self.client.messages.count_tokens(**body).input_tokens
+        try:
+            return self.client.messages.count_tokens(**body).input_tokens
+        except Exception:  # noqa: BLE001  a bad key or no network: the estimate falls back to a rough count
+            return None
 
     # Message Batches ---------------------------------------------------------------------------------------------
 
