@@ -693,3 +693,19 @@ page, and the source note in API mode: judge rows as that variety, never drop a 
 default to it at submit and ingest. `root`, `pattern`, `form`, `masdar` are item fields in both modes, and no
 transliteration is required for a `none_for` variety. Token counting for estimates falls back to a rough count when
 the key is bad or there's no network, and the hub tests no longer see the real key.
+
+## Reading a standard-language deck into a dialect learner's Panko: what ingest and migrate needed (2026-11-30)
+Running 68 Fusha deck units (and a Darija picture deck) through ingest and Phase 6 found six gaps. (1) A near
+duplicate was looked for across varieties, so a Fusha كِتَاب was held against the Darija كتاب: near duplicates are
+now looked for within a variety only. (2) With no transliteration, `same_word` couldn't tell same-letter words apart,
+so قَالَ "to say" and قَالَ "to nap", بَرَدَ and بَرَّدَ became one entry: for unromanised items the marks decide
+(one spelling's marks must fit the other's, and a shadda one leaves out makes another word), then the root, the
+present and the plurals. (3) A known item's old-deck note id was dropped at ingest, so Phase 6 couldn't find its
+history: known sightings keep the item's `origin`, and API mode gives known deck rows theirs. (4) `panko migrate`
+converted candidates only: a word Panko already had (active, with its own note) now takes the studied old note
+instead when its Panko note was never reviewed (that note is deleted); when both have reviews both stay and the
+report says so. (5) Cards in a filtered deck (a custom study session) are sent home before converting. (6) `migrate
+--apply` made missing audio as it went, a paid step nobody had priced: it now uses audio already made, and the next
+`panko sync` (with its `--dry-run` estimate) makes the rest. Also: `decide` settles several held items of one unit
+one by one. The learner's two-word old deck lemon/orange rows were left out by hand (the deck's ليمون is lemon, the
+learner's is orange).

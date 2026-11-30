@@ -223,6 +223,14 @@ def same_letters(mine: str, reading: str) -> bool:
     return _marks_off(mine).casefold() == _marks_off(reading).casefold()
 
 
+def same_marked(a: str, b: str) -> bool:
+    """Two spellings of one word, marks included (for a variety written without a transliteration, the marks are what
+    tells words apart); elsewhere, the same text (case aside)."""
+    if "Arabic" in scripts(a):
+        return arabic.same_marked(a, b)
+    return unicodedata.normalize("NFC", a).casefold() == unicodedata.normalize("NFC", b).casefold()
+
+
 def consistent(mine: str, reading: str) -> bool:
     """`mine` fits the reading: for Arabic, every haraka written is in it; elsewhere, the same text (case aside)."""
     if "Arabic" in scripts(mine):

@@ -10,9 +10,13 @@ For each studied store entry (origin.notes[].nid), the old note:
 - gets the rendered Panko fields (never MyNotes), Panko tags on top of its own, and moves to Panko Sandbox;
 - is linked in the store, so `panko sync` updates it in place from then on.
 A note that fed two entries goes to the first; the second entry becomes a new note on the next `panko sync`.
+A word Panko already had when the old note turned up (a sighting from an old deck, or an active card) takes the old
+note instead of its own Panko note when that one was never reviewed: the old note is converted and the Panko note
+deleted. When both have reviews, both stay and the row says so.
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -49,15 +53,62 @@ def card_map(note) -> dict[int, str]:
     return out
 
 
+def _old_notes(store, e: dict) -> list[dict]:
+    """The studied old notes behind an entry: its origin ({"notes": [...]} or one {"deck", "nid", "studied"}) and the
+    old-deck sightings it gathered as a known word."""
+    o = e.get("origin") or {}
+    found = [*o.get("notes", []), *([o] if o.get("nid") else [])]
+    for s in store.sightings(e["id"]):
+        try:
+            n = json.loads(s.get("note") or "null")
+        except ValueError:
+            continue
+        if isinstance(n, dict):
+            found.append(n)
+    out, seen = [], set()
+    for n in found:
+        if n.get("studied") and n.get("nid") and int(n["nid"]) not in seen:
+            seen.add(int(n["nid"]))
+            out.append({**n, "nid": int(n["nid"])})
+    return out
+
+
+def _note(col, nid: int):
+    try:
+        return col.get_note(nid)
+    except Exception:  # noqa: BLE001  (anki raises NotFoundError for a deleted note)
+        return None
+
+
 def plan(store, col) -> list[dict]:
     """One row per old note to convert. Raises on an old note type with no card map."""
+    panko = (T.WORD_MODEL, T.PHRASE_MODEL)
     rows, taken = [], set()
-    for e in sorted(store.entries("candidate"), key=lambda x: x["id"]):
-        olds = [n for n in (e.get("origin") or {}).get("notes", []) if n.get("studied") and n.get("nid")]
+    entries = sorted([*store.entries("candidate"), *store.entries("active")], key=lambda x: x["id"])
+    for e in entries:
+        olds = _old_notes(store, e)
+        replaces = None
+        if e["status"] == "active":
+            link = store.link(e["id"])
+            mine = link["note_id"] if link else None
+            olds = [n for n in olds if n["nid"] != mine and n["nid"] not in taken
+                    and (note := _note(col, n["nid"])) is not None and note.note_type()["name"] not in panko]
+            if not olds:
+                continue          # nothing of an old deck behind it, or already converted
+            current = _note(col, mine) if mine else None
+            if current is not None:
+                reps = sum(c.reps for c in current.cards())
+                if reps:
+                    rows.append({"eid": e["id"], "nid": None, "ar": e["ar"], "gloss": e.get("gloss", ""),
+                                 "both_reviewed": olds[0]["nid"], "panko_note": mine, "panko_reps": reps})
+                    continue
+                replaces = mine
         if not olds:
             continue
         nid = olds[0]["nid"]
-        if nid not in taken and col.get_note(nid).note_type()["name"] in (T.WORD_MODEL, T.PHRASE_MODEL):
+        if _note(col, nid) is None:
+            continue              # deleted in Anki since
+        if nid not in taken and col.get_note(nid).note_type()["name"] in panko:
             taken.add(nid)   # converted in an earlier run (e.g. the test batch) for the entry it fed first
         if nid in taken:
             rows.append({"eid": e["id"], "nid": None, "ar": e["ar"], "gloss": e.get("gloss", ""), "shared_with": nid})
@@ -71,7 +122,8 @@ def plan(store, col) -> list[dict]:
         cards = [{"cid": c.id, "ord": c.ord, "to": cmap[c.ord], "reps": c.reps,
                   "deck": col.decks.name(c.did)} for c in note.cards()]
         rows.append({"eid": e["id"], "nid": nid, "ar": e["ar"], "gloss": e.get("gloss", ""), "kind": e["kind"],
-                     "old_model": old_model, "old_fields": dict(note.items()), "cards": cards})
+                     "old_model": old_model, "old_fields": dict(note.items()), "cards": cards,
+                     **({"replaces": replaces} if replaces else {})})
     return rows
 
 
@@ -103,6 +155,8 @@ def convert(store, col, rows: list[dict], narrator=None) -> dict:
 
     todo = [r for r in rows if r.get("nid")]
     models = {"word": col.models.by_name(T.WORD_MODEL), "phrase": col.models.by_name(T.PHRASE_MODEL)}
+    # cards sitting in a filtered deck (a custom study session) go home first, history untouched
+    col.sched.remFromDyn([c["cid"] for r in todo for c in r["cards"]])
     # 1. change note type, grouped by (old type, new type)
     groups: dict[tuple, list[dict]] = {}
     for r in todo:
@@ -122,7 +176,7 @@ def convert(store, col, rows: list[dict], narrator=None) -> dict:
         col.models.change_notetype_of_notes(req)
     # 2. fields, tags, media, deck, store link
     media_dir = Path(col.media.dir())
-    missing = []
+    missing, replaced = [], 0
     for r in todo:
         e = store.get(r["eid"])
         e["cards"] = _cards_for(e, r)
@@ -142,13 +196,20 @@ def convert(store, col, rows: list[dict], narrator=None) -> dict:
         missing += _copy_media(rendered, media_dir)
         did = col.decks.id(rendered["deck"])
         col.set_deck([c.id for c in note.cards()], did)
+        if r.get("replaces") and _note(col, r["replaces"]) is not None:
+            if sum(c.reps for c in col.get_note(r["replaces"]).cards()):
+                raise RuntimeError(f"{r['eid']}: its Panko note {r['replaces']} has reviews now; plan again")
+            col.remove_notes([r["replaces"]])
+            replaced += 1
         store.put(e, "active")
         store.set_link(r["eid"], r["nid"], B.note_hash(rendered))
     # 3. the second entry of a shared note becomes a new note on the next sync
     for r in rows:
         if not r.get("nid") and r.get("shared_with"):
             store.set_status(r["eid"], "active")
-    return {"converted": len(todo), "new_on_next_sync": sum(1 for r in rows if not r.get("nid")),
+    return {"converted": len(todo), "replaced": replaced,
+            "new_on_next_sync": sum(1 for r in rows if r.get("shared_with")),
+            "both_reviewed": [r["eid"] for r in rows if r.get("both_reviewed")],
             "missing_media": sorted(set(missing))}
 
 
@@ -157,12 +218,17 @@ def report(rows: list[dict]) -> str:
     name = {"recognition": "Recognition", "production": "Production"}
     out = ["| Entry | Word | Meaning | Old deck · note type | Cards (reviews) → Panko |", "|---|---|---|---|---|"]
     for r in rows:
+        if r.get("both_reviewed"):
+            out.append(f"| {r['eid']} | {r['ar']} | {r['gloss']} | old note {r['both_reviewed']} | both reviewed "
+                       f"(Panko note: {r['panko_reps']}): left as they are |")
+            continue
         if not r.get("nid"):
             out.append(f"| {r['eid']} | {r['ar']} | {r['gloss']} | shares note {r['shared_with']} | new note on next sync |")
             continue
         cards = ", ".join(f"{c['ord'] + 1} ({c['reps']}) → {name[c['to']]}" for c in sorted(r["cards"], key=lambda c: c["ord"]))
         deck = r["cards"][0]["deck"] if r["cards"] else ""
-        out.append(f"| {r['eid']} | {r['ar']} | {r['gloss']} | {deck} · {r['old_model']} | {cards} |")
+        swap = f"; replaces unreviewed note {r['replaces']}" if r.get("replaces") else ""
+        out.append(f"| {r['eid']} | {r['ar']} | {r['gloss']} | {deck} · {r['old_model']} | {cards}{swap} |")
     return "\n".join(out)
 
 
@@ -203,10 +269,13 @@ def run(dry_run: bool = True, ids: list[str] | None = None, collection: Path | N
             rows = [r for r in rows if r["eid"] in ids]
         if dry_run:
             return {"rows": rows, "report": report(rows)}
-        if narrator is None:
+        if narrator is None:     # audio already made only: what's missing is a paid step for `panko sync`, priced there
             from panko.media import audio
-            narrator = audio.Narrator(prefix=PREFIX)
-        return {"rows": rows, **convert(st, col, rows, narrator)}
+            narrator = audio.DryRun(prefix=PREFIX)
+        out = {"rows": rows, **convert(st, col, rows, narrator)}
+        if hasattr(narrator, "todo"):
+            out["audio_for_next_sync"] = len(narrator.todo)
+        return out
     finally:
         col.close()
         if dry_run:

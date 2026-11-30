@@ -636,12 +636,19 @@ def _migrate(args):
     if args.apply:
         print({k: v for k, v in res.items() if k != "rows"})
         print("Now open Anki: it will ask for a one-way sync. Choose Upload to AnkiWeb.")
+        if res.get("audio_for_next_sync"):
+            print(f"{res['audio_for_next_sync']} audio lines weren't made yet (paid): `panko sync --dry-run` prices them.")
         return
     if args.report:
         Path(args.report).write_text(res["report"] + "\n", encoding="utf-8")
     print(res["report"])
-    print(f"\n{sum(1 for r in res['rows'] if r.get('nid'))} notes to convert, "
-          f"{sum(1 for r in res['rows'] if not r.get('nid'))} new. Dry run: nothing changed.")
+    rows = res["rows"]
+    swaps = sum(1 for r in rows if r.get("replaces"))
+    both = sum(1 for r in rows if r.get("both_reviewed"))
+    print(f"\n{sum(1 for r in rows if r.get('nid'))} notes to convert"
+          + (f" ({swaps} replace a Panko note never reviewed)" if swaps else "")
+          + f", {sum(1 for r in rows if r.get('shared_with'))} new"
+          + (f", {both} left as they are (both reviewed)" if both else "") + ". Dry run: nothing changed.")
 
 
 def _draw(pictures, prompts: dict, force: bool, batch: bool):

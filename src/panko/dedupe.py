@@ -66,8 +66,23 @@ def same_word(item: dict, entry: dict) -> bool:
     consonant (ضحك d7ek / ضحّك de77ek, رجع rje3 / rejje3). Other differences are spelling noise (sh7al / chhal)."""
     if not pos_compatible(item.get("pos"), entry.get("pos")):
         return False
+    if not item.get("tl") and not entry.get("tl"):
+        return _same_unromanised(item, entry)
     a, b = skel(item.get("tl", "")), skel(entry.get("tl", ""))
     return not a or not b or a == b or _undouble(a) != _undouble(b)
+
+
+def _same_unromanised(item: dict, entry: dict) -> bool:
+    """No transliteration to go by (a vowelled standard language): the marks, the root, the present and the plurals
+    tell words apart (قَالَ يَقُولُ "to say" / قَالَ يَقِيلُ "to nap"; حَدِيث أَحَادِيث / حَدِيث حُدَثَاء)."""
+    if not lang.same_marked(item["ar"], entry["ar"]):
+        return False
+    if item.get("root") and entry.get("root") and lang.root_letters(item["root"]) != lang.root_letters(entry["root"]):
+        return False
+    if item.get("present") and entry.get("present") and not lang.same_marked(item["present"], entry["present"]):
+        return False
+    pa, pb = lang.split_list(item.get("plural", "")), lang.split_list(entry.get("plural", ""))
+    return not pa or not pb or any(lang.same_marked(x, y) for x in pa for y in pb)
 
 
 def add_shadda(ar: str, tl: str) -> str:
@@ -103,6 +118,8 @@ class Index:
         cands = {e["id"]: e for k in keys for e in self.idx.get(k, []) if e["id"] not in skip}
         out = []
         for e in cands.values():
+            if item.get("variety") and e.get("variety") and e["variety"] != item["variety"]:
+                continue          # a Fusha word isn't a near-duplicate of the Darija word it resembles
             a2, g2 = nar(e["ar"]), gloss_words(e.get("gloss"))
             ra = SequenceMatcher(None, a1, a2).ratio()
             rt = SequenceMatcher(None, ntl(item.get("tl")), ntl(e.get("tl"))).ratio() \

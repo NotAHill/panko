@@ -194,7 +194,8 @@ def _deck(sid, s, todo, ctx, store, answered, run_vars, kw, rep):
             if ev and ev["panko"]:
                 e = ev["panko"]
                 known[u].append({"kind": e.get("kind") or "word", "ar": e["ar"], "gloss": e.get("gloss") or r["en"]
-                                 or "-", "known_id": e["id"]})
+                                 or "-", "known_id": e["id"],
+                                 "origin": {"deck": sid, "nid": r["nid"], "studied": bool(r.get("studied"))}})
             else:
                 todo_rows.append(work.deck_row(r) | {"evidence": _evidence_lines(ev) if ev else ["no local evidence"]})
         rows[u] = todo_rows

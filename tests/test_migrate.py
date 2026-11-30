@@ -1,4 +1,6 @@
 """Phase 6 migration on a throwaway Anki collection: history survives, cards map by direction."""
+import json
+
 import pytest
 
 pytest.importorskip("anki")
@@ -98,3 +100,96 @@ def test_second_run_skips_notes_already_converted(col, tmp_path):
     M.convert(st, col, [r for r in M.plan(st, col) if r["eid"] == "dw-1"])   # test batch
     rows = M.plan(st, col)
     assert rows == [{"eid": "dw-2", "nid": None, "ar": "ربح", "gloss": "to win", "shared_with": n.id}]
+
+
+def test_a_word_panko_already_had_takes_the_old_note_and_its_history(col, tmp_path):
+    """An old note studied before Panko made its own (unreviewed) note for the same word: the old note is converted
+    for that entry and the Panko note deleted. Found through origin or through an old-deck sighting."""
+    st = Store(tmp_path / "s.db")
+    st.add_source("old-deck", "deck", "Old deck", trust=30)
+    old = _old(col, "Darija Vocab", "شرب", "to drink")
+    rec = old.cards()[0]
+    rec.reps, rec.ivl = 5, 20
+    col.update_card(rec)
+    mine = col.new_note(col.models.by_name(T.WORD_MODEL))
+    mine["Word"], mine["PankoID"] = "شرب", "dw-1"
+    col.add_note(mine, col.decks.id("Panko Sandbox::Darija"))
+    st.put({"id": "dw-1", "kind": "word", "variety": "darija", "ar": "شرب", "tl": "shreb", "gloss": "to drink",
+            "tags": [], "sources": []}, "active")
+    st.set_link("dw-1", mine.id, "h")
+    st.add_sighting("dw-1", "old-deck", "taught", note=json.dumps({"deck": "old-deck", "nid": old.id, "studied": True}))
+
+    [row] = M.plan(st, col)
+    assert row["nid"] == old.id and row["replaces"] == mine.id
+    assert "replaces unreviewed note" in M.report([row])
+    res = M.convert(st, col, [row])
+    assert res["converted"] == 1 and res["replaced"] == 1
+    assert st.link("dw-1")["note_id"] == old.id and col.get_card(rec.id).reps == 5
+    assert M._note(col, mine.id) is None
+    assert M.plan(st, col) == []                                     # done: nothing left
+
+
+def test_both_reviewed_are_left_alone(col, tmp_path):
+    st = Store(tmp_path / "s.db")
+    old = _old(col, "Darija Vocab", "خاف", "to be afraid")
+    c = old.cards()[0]
+    c.reps = 3
+    col.update_card(c)
+    mine = col.new_note(col.models.by_name(T.WORD_MODEL))
+    mine["Word"], mine["PankoID"] = "خاف", "dw-1"
+    col.add_note(mine, col.decks.id("Panko Sandbox::Darija"))
+    m = mine.cards()[0]
+    m.reps = 2
+    col.update_card(m)
+    st.put({"id": "dw-1", "kind": "word", "variety": "darija", "ar": "خاف", "tl": "khaf", "gloss": "to be afraid",
+            "tags": [], "sources": [], "origin": {"notes": [{"nid": old.id, "studied": True}]}}, "active")
+    st.set_link("dw-1", mine.id, "h")
+    [row] = M.plan(st, col)
+    assert row["nid"] is None and row["both_reviewed"] == old.id
+    res = M.convert(st, col, [row])
+    assert res["converted"] == 0 and res["both_reviewed"] == ["dw-1"] and st.link("dw-1")["note_id"] == mine.id
+
+
+def test_an_item_origin_from_a_deck_unit_is_found(col, tmp_path):
+    """Deck units give each item one origin {deck, nid, studied}, not a list."""
+    st = Store(tmp_path / "s.db")
+    n = _old(col, "Darija Vocab", "قَصَدَ", "to intend")
+    st.put({"id": "fw-1", "kind": "word", "variety": "fusha", "ar": "قَصَدَ", "tl": "", "gloss": "to intend",
+            "tags": [], "sources": [], "origin": {"deck": "aby2", "nid": n.id, "studied": True}}, "candidate")
+    assert [r["nid"] for r in M.plan(st, col)] == [n.id]
+
+
+def test_a_card_in_a_custom_study_session_goes_home_first(col, tmp_path):
+    st = Store(tmp_path / "s.db")
+    n = _old(col, "Darija Vocab", "طحين", "flour")
+    c = n.cards()[0]
+    c.reps, c.ivl, c.type, c.queue, c.due = 4, 10, 2, 2, 0
+    col.update_card(c)
+    fd = col.sched.get_or_create_filtered_deck(deck_id=0)
+    fd.name = "Custom Study Session"
+    fd.config.search_terms[0].search = "deck:Darija"
+    col.sched.add_or_update_filtered_deck(fd)
+    assert col.get_card(c.id).odid
+    _entry(st, "dw-1", n.id, "طحين", "flour")
+    M.convert(st, col, M.plan(st, col))
+    kept = col.get_card(c.id)
+    assert not kept.odid and kept.reps == 4 and col.decks.name(kept.did) == "Panko Sandbox::Darija"
+
+
+def test_a_real_run_spends_nothing_on_audio(col, tmp_path, monkeypatch):
+    """Converting uses audio already made; the rest is priced and paid for by `panko sync`."""
+    from panko.media import audio
+    st = Store(tmp_path / "s.db")
+    n = _old(col, "Darija Vocab", "خبز", "bread")
+    _entry(st, "dw-1", n.id, "خبز", "bread")
+    path = col.path
+    col.close()
+    calls = []
+    monkeypatch.setattr(M, "anki_running", lambda: False)
+    monkeypatch.setattr(audio, "voice_count", lambda v: 1)
+    monkeypatch.setattr(audio, "speak", lambda text, variety, prefix, slot, dry=None: calls.append(dry) or None)
+    res = M.run(dry_run=False, collection=path, scratch=tmp_path / "backup", store=st)
+    assert res["converted"] == 1 and calls and all(d is not None for d in calls)   # every line asked as a dry run
+    from anki.collection import Collection
+    reopened = Collection(path)       # the fixture closes it again
+    col.__dict__.update(reopened.__dict__)

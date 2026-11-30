@@ -4,7 +4,12 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 (or one after context compaction) reads first. Personal details (names, collection numbers, paid plans) go in
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
-## Now (2026-11-28)
+## Now (2026-11-30)
+- **Fusha round (Phase 6, second round) read and planned:** the Fusha decks (Arabiyyah Bayna Yadayk 1–3, iExplore)
+  went through chat mode as `--variety fusha` sources and are in the inbox; a Darija picture deck brought its
+  native recordings and photos; `panko migrate`'s dry run converts every reviewed old note with its history,
+  including the ones whose word Panko already had. Next: the conversion (Anki closed), one full upload, then
+  activating the unreviewed Fusha words in batches and a priced audio sync. Then Phase 4: one real lesson end to end.
 - **Built:** the Panko store (SQLite) with in-place sync to Anki; provider chains for audio (ElevenLabs), pictures
   (real photos from Wikidata, Commons, Openverse, Pexels and Pixabay first; generated drawings otherwise) and the
   language model (Claude by default); migration of studied old-deck notes with their history (`panko migrate`).

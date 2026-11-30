@@ -146,6 +146,18 @@ def same_letters(mine: str, reading: str) -> bool:
     return [c for c, _ in letters(mine)] == [c for c, _ in letters(reading)]
 
 
+def same_marked(a: str, b: str) -> bool:
+    """Two vowelled spellings of one word: the same letters, and the marks one writes fit the other (one may write
+    fewer, the case ending aside). بَرَدَ / بَرَّدَ and وَلَدَ / وُلِدَ are two words; عُمُر / عُمْر is one."""
+    if not (consistent(a, b) or consistent(b, a)):
+        return False
+    la, lb = letters(a), letters(b)
+    if not (any(m for _, m in la) and any(m for _, m in lb)):
+        return True                       # an unvowelled spelling fits any vowelled one
+    end = _ending(la)                     # both vowelled: a shadda one leaves out is another word
+    return all((SHADDA in x[1]) == (SHADDA in y[1]) for i, (x, y) in enumerate(zip(la, lb, strict=True)) if i != end)
+
+
 def root_letters(r: str) -> list[str]:
     """A root's radicals, hamza forms as one and `#` (CAMeL's weak radical) kept as a wildcard."""
     return [c for c in r.translate(HAMZA) if c == "#" or "ء" <= c <= "ي"]
