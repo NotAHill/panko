@@ -326,7 +326,8 @@ a.tile:hover { text-decoration: none; border-color: color-mix(in srgb, var(--acc
 .stats .w b { color: var(--warn); }
 
 /* ---- cards ---- */
-.cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 40%); gap: 0 22px; align-items: start; }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 40%); gap: 0 22px; align-items: start;
+  margin-right: -22px; }  /* the preview reaches into main's right padding: its scrollbar sits by the page's */
 .cards .list { min-width: 0; }
 .cards #c-table { table-layout: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .cards #c-table th { padding-top: 10px; }
@@ -495,6 +496,7 @@ main > * { animation: fade .25s ease-out backwards; }
 @media (max-width: 1280px) { .welcome { grid-template-columns: auto minmax(0, 1fr); } .week { grid-column: 1 / -1; border-left: 0; padding-left: 0; } }
 @media (max-width: 1100px) {
   .cards, .design { grid-template-columns: minmax(0, 1fr); }
+  .cards { margin-right: 0; }
   .design .stage { position: static; margin-top: 16px; }
   .detail { display: none; position: fixed; inset: 0; max-height: none; background: var(--solid); z-index: 40; padding: 16px; }
   .detail.open { display: block; }

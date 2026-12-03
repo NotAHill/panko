@@ -772,7 +772,7 @@ function paintRows() {
   $('#c-title').textContent = { candidate: 'inbox', active: 'active cards', duplicate: 'duplicates', rejected: 'rejected', all: 'everything' }[C.status];
   put($('#c-sub'), html`${plural(C.total, 'entry', 'entries')}${C.q || C.flag || C.tag || C.source || C.kind ? ' match' + (C.total === 1 ? 'es' : '') : ''}`);
   put($('#c-status'), STATUS.map(([s, l]) => html`<button data-a="status" data-s="${s}" class="${C.status === s ? 'on' : ''}">${l}<span class="c">${counts.length ? n(cnt(s)) : ''}</span></button>`));
-  const head = html`<colgroup><col style="width:5.5ch"><col style="width:28%"><col class="c-tl" style="width:22%"><col><col style="width:13ch"></colgroup>
+  const head = html`<colgroup><col style="width:5.5ch"><col style="width:28%"><col class="c-tl" style="width:22%"><col><col style="width:16ch"></colgroup>
     <thead><tr><th class="chk"></th><th>word</th><th class="c-tl">transliteration</th><th>gloss</th><th></th></tr></thead>`;
   put($('#c-table'), html`${head}<tbody>${C.rows.length ? C.rows.map((r, i) => html`<tr class="row ${i === C.cur ? 'cur' : ''} ${C.sel.has(r.id) ? 'sel' : ''} ${r.id === C.open ? 'open' : ''}" data-i="${i}">
       <td class="chk"><span class="cb"></span></td>
