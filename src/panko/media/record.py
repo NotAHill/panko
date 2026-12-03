@@ -63,6 +63,7 @@ class _Track:
         import AVFoundation as AV
         from Foundation import NSURL
         self.path, self.lock, self.t0, self.buffers, self.first = path, threading.Lock(), None, 0, None
+        self.error: Exception | None = None
         path.unlink(missing_ok=True)
         w, err = AV.AVAssetWriter.alloc().initWithURL_fileType_error_(NSURL.fileURLWithPath_(str(path)),
                                                                        AV.AVFileTypeAppleM4A, None)
@@ -74,6 +75,10 @@ class _Track:
         inp.setExpectsMediaDataInRealTime_(True)
         w.addInput_(inp)
         self.writer, self.input = w, inp
+        # PyObjC looks functions up lazily, and that fails on capture threads (KeyError): bind them here, up front
+        import CoreMedia as CM
+        self._valid, self._pts, self._cmp = (CM.CMSampleBufferIsValid, CM.CMSampleBufferGetPresentationTimeStamp,
+                                             CM.CMTimeCompare)
 
     def begin(self, t0):
         with self.lock:
@@ -82,14 +87,19 @@ class _Track:
             self.writer.startSessionAtSourceTime_(t0)
 
     def add(self, buf):
-        import CoreMedia as CM
-        if not CM.CMSampleBufferIsValid(buf):
+        try:
+            self._add(buf)
+        except Exception as e:      # an exception on a capture thread would end the whole program
+            self.error = e
+
+    def _add(self, buf):
+        if not self._valid(buf):
             return
-        pts = CM.CMSampleBufferGetPresentationTimeStamp(buf)
+        pts = self._pts(buf)
         if self.first is None:
             self.first = pts
         with self.lock:
-            if self.t0 is None or CM.CMTimeCompare(pts, self.t0) < 0 or self.input is None:
+            if self.t0 is None or self._cmp(pts, self.t0) < 0 or self.input is None:
                 return
             if self.input.isReadyForMoreMediaData():
                 self.input.appendSampleBuffer_(buf)
