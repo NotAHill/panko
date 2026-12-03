@@ -55,8 +55,15 @@ one clear idea that shows the meaning at a glance, memorable and a little playfu
 Don't add people the scene doesn't need. No text, no letters, no numbers, no speech bubbles with words."""
 
 [llm]
-# Language model for extraction, checking and picture decisions (API mode). In chat mode (`panko mcp`) your own
-# Claude does this and no key is needed.
+# Language model for extraction, checking and picture decisions when Panko runs them itself (the hub's buttons and
+# `panko work run`). In chat mode (`panko mcp`) your own Claude does this instead and none of this is used.
+#   "anthropic"          Claude with ANTHROPIC_API_KEY: paid per token, priced first, half price as a batch
+#   "claude-code"        Claude on your own Claude plan, through Claude Code on this computer (install it, run `claude`
+#                        once and sign in): no key, nothing spent, your plan's usage limits; the hub's setup page
+#                        turns it on. Never on a server.
+#   "openai"             OpenAI with OPENAI_API_KEY (set its model and price below)
+#   "openai-compatible"  any OpenAI-style server: a model on this computer (Ollama, LM Studio, llama.cpp) or a hosted
+#                        one (OpenRouter, Groq). Open models were much weaker at the house rules in our tests.
 chain = ["anthropic", "openai"]
 budget_usd = 5                     # a run whose estimate is over this stops before spending; override with --budget
 
@@ -69,8 +76,20 @@ fallbacks = true
 # A model per task, e.g. pictures-plan = "claude-haiku-5-5". A test on one source found only the strongest model
 # kept the house style and caught errors, so the default is the same model everywhere.
 
+[llm.claude-code]
+model = "claude-opus-5-5"
+effort = "medium"
+# command = "claude"               # where Claude Code is, if it isn't on the PATH
+# workers = 3                      # requests at once
+
 [llm.openai]
 model = ""
+
+[llm.openai-compatible]
+base_url = "http://localhost:11434/v1"   # Ollama; LM Studio is http://localhost:1234/v1, OpenRouter https://openrouter.ai/api/v1
+model = ""                         # one that reads images, e.g. "qwen2.5vl:32b"
+# key_env = "OPENROUTER_API_KEY"   # the .env name of its key, for a server that needs one
+# free = true                      # a server elsewhere that costs nothing (one on this computer always counts as free)
 
 [llm.prices]
 # USD per million tokens: [input, output, cache read, cache write]. Batches cost half.

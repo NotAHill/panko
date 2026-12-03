@@ -129,3 +129,38 @@ def test_mcp_tools_print_nothing_on_stdout(capsys):
     noisy()
     out = capsys.readouterr()
     assert out.out == "" and "hello" in out.err
+
+
+def test_near_duplicates_stay_within_a_variety():
+    """A Fusha كِتَاب is not a near-duplicate of the Darija كتاب: different cards in different decks."""
+    idx = dedupe.Index([{"id": "dw-1", "kind": "word", "variety": "darija", "ar": "كتاب", "tl": "ktab",
+                         "gloss": "book", "pos": "noun", "status": "active"}])
+    assert idx.near({"kind": "word", "variety": "darija", "ar": "كتابة", "gloss": "book"})
+    assert not idx.near({"kind": "word", "variety": "fusha", "ar": "كِتَاب", "gloss": "book"})
+
+
+def test_two_held_in_one_unit_are_decided_one_by_one(ws):
+    s, _ = ws
+    s.put({"id": "dw-3", "kind": "word", "variety": "darija", "ar": "طابلة", "tl": "tabla", "pos": "noun",
+           "gloss": "table"}, status="active")
+    work.submit("lesson-4", "c001", {"items": [new("ف الدار", "f d-dar", "at home", kind="phrase", pos=""),
+                                               new("طابلات", "tablat", "table")]})
+    r = work.ingest_source("lesson-4", s)
+    assert len(r["held"]) == 2
+    work.decide("lesson-4", "c001", "ف الدار", known_id="dp-1")
+    work.decide("lesson-4", "c001", "طابلات", distinct=True)
+    r = work.ingest_source("lesson-4", s)
+    assert r["known"] == 1 and r["new"] == 1 and not r["held"]
+
+
+def test_same_letters_in_a_vowelled_language_can_be_two_words():
+    """Fusha items carry no transliteration: marks, root, present and plurals decide."""
+    def w(ar, **kw):
+        return {"ar": ar, "tl": "", "pos": kw.pop("pos", "verb"), **kw}
+    assert not dedupe.same_word(w("بَرَدَ"), w("بَرَّدَ"))
+    assert not dedupe.same_word(w("وُلِدَ"), w("وَلَدَ"))
+    assert dedupe.same_word(w("عُمُر", pos="noun"), w("عُمْر", pos="noun"))
+    assert dedupe.same_word(w("كَتَبَ"), w("كتب"))                              # unvowelled fits anything
+    assert not dedupe.same_word(w("قَالَ", root="ق و ل", present="يَقُولُ"), w("قَالَ", root="ق ي ل", present="يَقِيلُ"))
+    assert dedupe.same_word(w("سَأَلَ", root="س ء ل"), w("سَأَلَ", root="س أ ل"))   # hamza seats are one radical
+    assert not dedupe.same_word(w("حَدِيث", pos="noun", plural="أَحَادِيث"), w("حَدِيث", pos="noun", plural="حِدَاث، حُدَثَاء"))

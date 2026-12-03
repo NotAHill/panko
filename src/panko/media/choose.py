@@ -204,13 +204,13 @@ def decide(cards: list[dict], *, plan_files: list[Path] = (), searched_dirs: lis
 
 def estimate(cards: list[dict], plan_files: list[Path] = (), llm_provider=None) -> dict:
     """Rough cost: plans for cards without one, and one pick per six cards (a contact sheet is ~2.5k image tokens)."""
-    from panko.providers.llm import price
+    from panko.providers.llm import price_of
     p = llm_provider or llm.provider(task="pictures-pick")
-    pr = price(p.model) or {"input": 0, "output": 0}
+    pr = price_of(p) or {"input": 0, "output": 0}
     plans = known_plans(plan_files)
     unplanned = sum(1 for c in cards if not plan_of(c, plans))
     sheets = -(-len(cards) // ROWS)
     usd = (sheets * (4000 * pr["input"] + llm.expected_out("pictures-pick", p.model) * pr["output"])
            + -(-unplanned // PLAN_CHUNK) * (3000 * pr["input"] + llm.expected_out("pictures-plan", p.model) * pr["output"])) / 1e6
-    return {"cards": len(cards), "unplanned": unplanned, "sheets": sheets, "model": p.model, "usd": round(usd, 2),
-            "usd_batch": round(usd / 2, 2)}
+    return llm.plan(p, {"cards": len(cards), "unplanned": unplanned, "sheets": sheets, "model": p.model,
+                        "usd": round(usd, 2), "usd_batch": round(usd / 2, 2)})

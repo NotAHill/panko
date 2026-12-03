@@ -139,6 +139,8 @@ def test_deck_rows_known_skipped_then_deck_prompt(setup, tmp_path):
     assert table["verdict"]["fix"]["gloss"] == "table" and table["picture"]["choice"] == "photo"
     rep = work.ingest_source("old-deck-darija", s)
     assert rep["new"] == 1 and rep["known"] == 1
+    [seen] = [x for x in s.sightings("dw-1") if x["source_id"] == "old-deck-darija"]
+    assert json.loads(seen["note"]) == {"deck": "old-deck-darija", "nid": 1, "studied": True}   # for Phase 6
     e = next(e for e in s.entries("candidate") if e["ar"] == "طابلة")
     assert e["origin"]["nid"] == 2 and e["plural"] == "طابلات"
 

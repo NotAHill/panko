@@ -548,8 +548,12 @@ def ingest_source(sid: str, store=None, units: list[str] | None = None) -> dict:
                     item |= {"role": "pack", "origin": it["origin"]}
                     if it.get("image") and not hit.get("image") and hit.get("picture_pref") != "none":
                         store.put({**store.get(k), "image": it["image"]})
+                elif it.get("origin"):            # an old deck's note: Phase 6 finds its history through this
+                    item["origin"] = it["origin"]
                 if k in known:
                     _add_examples(known[k], item)
+                    if (item.get("origin") or {}).get("studied") and not (known[k].get("origin") or {}).get("studied"):
+                        known[k]["origin"] = item["origin"]
                 else:
                     known[k] = item
                 continue
@@ -626,7 +630,7 @@ def decide(sid: str, unit: str, ar: str, known_id: str = "", distinct: bool = Fa
     if bool(known_id) == bool(distinct):
         raise ValueError("give either known_id or distinct")
     r = result(sid, unit)
-    if not r or r["status"] != "held":
+    if not r or not r.get("held") or r["status"] not in ("held", "submitted"):   # submitted: another one decided
         raise ValueError(f"{sid} {unit} has nothing held")
     hit = [it for it in r["items"] if bare(it["ar"]) == bare(ar)]
     if not hit:

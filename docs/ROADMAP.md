@@ -4,7 +4,18 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 (or one after context compaction) reads first. Personal details (names, collection numbers, paid plans) go in
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
-## Now (2026-11-28)
+## Now (2026-12-03)
+- **Your Claude plan from the hub (2026-12-03):** a `claude-code` model provider runs API mode's steps through
+  Claude Code on your own computer, on your Claude plan: no key, nothing spent (hub: setup → your Claude plan; or
+  `chain = ["claude-code", …]`). Also `openai-compatible` for local or hosted open-weight models. Not on a server.
+  To do: a full source run on it compared with API mode, and the three-model test on an open model before
+  recommending one.
+- **Fusha round (Phase 6, second round) done (2026-11-30):** the Fusha decks (Arabiyyah Bayna Yadayk 1–3, iExplore)
+  went through chat mode as `--variety fusha` sources; every reviewed old note (Fusha, a Darija picture deck, and
+  reviewed Darija notes whose word Panko already had) was converted with its history, uploaded once, and voiced.
+  The unreviewed Fusha words wait in the inbox, to be activated in batches. Batch 1 (100 words) is active
+  (2026-12-03); the rest have pictures and checks and wait for the next audio allowance (about 23 Dec): then activate,
+  sync, and remove the matching unreviewed old notes. Meanwhile Phase 4: one real lesson end to end.
 - **Built:** the Panko store (SQLite) with in-place sync to Anki; provider chains for audio (ElevenLabs), pictures
   (real photos from Wikidata, Commons, Openverse, Pexels and Pixabay first; generated drawings otherwise) and the
   language model (Claude by default); migration of studied old-deck notes with their history (`panko migrate`).

@@ -96,4 +96,5 @@ def run(entries: list[dict], store, want: int = 1, apply: bool = True, **kw) -> 
 def estimate(entries: list[dict], store, want: int = 1, llm_provider=None) -> dict:
     p = llm_provider or llm.provider(task="examples")
     est = llm.estimate(p, _asks(entries, store, want), llm.expected_out("examples", p.model))
-    return {"entries": len(entries), "model": p.model, "usd": round(est["usd"], 2), "usd_batch": round(est["usd"] / 2, 2)}
+    return llm.plan(p, {"entries": len(entries), "model": p.model, "usd": round(est["usd"], 2),
+                        "usd_batch": round(est["usd"] / 2, 2)})

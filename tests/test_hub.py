@@ -244,6 +244,26 @@ def cfg(tmp_path, monkeypatch):
     config.settings.cache_clear()
 
 
+def test_your_claude_plan_is_switched_on_from_setup(env, cfg, monkeypatch):
+    """Setup → your Claude plan: claude-code goes first in [llm] chain (in hub.toml) when Claude Code is signed in,
+    the status bar then says so, and switching it off puts the chain back."""
+    from panko.providers.llm.claude_code import ClaudeCode
+    c, _, _ = env
+    signed_in = {"installed": True, "logged_in": True, "method": "claude.ai", "detail": "signed in"}
+    monkeypatch.setattr(ClaudeCode, "status", lambda self: dict(state))
+    state = {"installed": False, "logged_in": False, "method": "", "detail": "Claude Code isn't installed"}
+    assert c.get("/api/setup/plan").json()["available"] is False
+    r = c.post("/api/setup/plan", json={"on": True}, headers=H)
+    assert r.status_code >= 400 and "isn't installed" in r.text
+    state = signed_in
+    out = c.post("/api/setup/plan", json={"on": True}, headers=H).json()
+    assert out["on"] and 'chain = ["claude-code"]' in (cfg / "config" / "hub.toml").read_text()
+    m = c.get("/api/overview").json()["modes"]["api"]
+    assert m["ready"] and m["provider"] == "claude-code" and m["paid_by"] == "your Claude plan"
+    assert c.post("/api/setup/plan", json={"on": False}, headers=H).json()["on"] is False
+    assert "claude-code" not in (cfg / "config" / "hub.toml").read_text()
+
+
 def test_card_design_previews_saves_and_resets(env, cfg):
     c, _, _ = env
     d = c.get("/api/design").json()
@@ -478,7 +498,7 @@ def test_mode_shows_chat_after_a_tool_call_and_api_by_key(env, monkeypatch):
     c, _, _ = env
     monkeypatch.setattr(providers, "chain", lambda kind: [])
     m = c.get("/api/overview").json()["modes"]
-    assert m == {"chat": {"last": "", "ago": None, "active": False}, "api": {"ready": False, "provider": "", "model": ""}}
+    assert m == {"chat": {"last": "", "ago": None, "active": False}, "api": {"ready": False, "provider": "", "model": "", "paid_by": ""}}
     monkeypatch.setattr(modes, "_last_write", 0.0)
     modes.mark_chat("panko_sources")
     m = c.get("/api/overview").json()["modes"]

@@ -126,6 +126,10 @@ fusha = "Panko Sandbox::Fusha"
 "Darija Vocab" = ["recognition", "production"]
 "Basic++" = ["recognition"]
 "Basic-64524" = ["production"]   # front {{English}}
+"Arabic verbs" = ["recognition"]                      # ABY 1–3: one card, Arabic front
+"Arabic nouns" = ["recognition"]
+"Basic (and reversed card) Iexplore" = ["recognition", "production"]
+"Basic (and reversed card)++++" = ["recognition", "production"]   # Serious Explorer: Arabic picture + audio front
 
 # ---- The learner: what the prompts assume. Another learner changes these, not the prompts. ----
 [learner]

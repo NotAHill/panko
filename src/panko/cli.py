@@ -209,7 +209,7 @@ def _main(argv=None):
     vf.add_argument("--report", default="", help="also write the full report as JSON here")
     lm = sub.add_parser("llm", help="language model: ping, usage, collect batches")
     lsub = lm.add_subparsers(dest="lcmd")
-    lsub.add_parser("ping", help="one tiny request to check the model works (costs a fraction of a cent)")
+    lsub.add_parser("ping", help="one tiny request to check the model works (a fraction of a cent, or on your plan)")
     lu = lsub.add_parser("usage", help="spend so far, by task and model")
     lu.add_argument("--since", default="", help="YYYY-MM-DD")
     lsub.add_parser("collect", help="save the answers of finished batches")
@@ -618,7 +618,8 @@ def _llm(args, parser):
         a = Ask(id="ping", system="Answer in JSON.", schema=schema, max_tokens=2000, effort="low",
                 parts=[f"Give the {prompts.context()['language']} word for 'water' in {lang.label()}."])
         ans = p.ask(a)
-        print(f"{p.name}/{ans.model}: {ans.data if not ans.error else ans.error} · {ans.usage} · ${ans.cost:.5f}")
+        paid = f"on {p.paid_by}" if p.paid_by else f"${ans.cost:.5f}"
+        print(f"{p.name}/{ans.model}: {ans.data if not ans.error else ans.error} · {ans.usage} · {paid}")
     elif args.lcmd == "usage":
         print(json.dumps(llm.usage(args.since), indent=1))
     elif args.lcmd == "collect":
@@ -636,12 +637,19 @@ def _migrate(args):
     if args.apply:
         print({k: v for k, v in res.items() if k != "rows"})
         print("Now open Anki: it will ask for a one-way sync. Choose Upload to AnkiWeb.")
+        if res.get("audio_for_next_sync"):
+            print(f"{res['audio_for_next_sync']} audio lines weren't made yet (paid): `panko sync --dry-run` prices them.")
         return
     if args.report:
         Path(args.report).write_text(res["report"] + "\n", encoding="utf-8")
     print(res["report"])
-    print(f"\n{sum(1 for r in res['rows'] if r.get('nid'))} notes to convert, "
-          f"{sum(1 for r in res['rows'] if not r.get('nid'))} new. Dry run: nothing changed.")
+    rows = res["rows"]
+    swaps = sum(1 for r in rows if r.get("replaces"))
+    both = sum(1 for r in rows if r.get("both_reviewed"))
+    print(f"\n{sum(1 for r in rows if r.get('nid'))} notes to convert"
+          + (f" ({swaps} replace a Panko note never reviewed)" if swaps else "")
+          + f", {sum(1 for r in rows if r.get('shared_with'))} new"
+          + (f", {both} left as they are (both reviewed)" if both else "") + ". Dry run: nothing changed.")
 
 
 def _draw(pictures, prompts: dict, force: bool, batch: bool):

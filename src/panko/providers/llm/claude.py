@@ -10,9 +10,28 @@ from panko.providers.base import LLM, Answer, Ask
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
+def content_blocks(parts: list) -> list[dict]:
+    """An Ask's parts as Messages API content blocks (also what `claude -p` takes on stdin)."""
+    from panko.providers.llm import b64
+    out = []
+    for p in parts:
+        if isinstance(p, str):
+            out.append({"type": "text", "text": p})
+        elif "image" in p:
+            mt, data = b64(p["image"])
+            out.append({"type": "image", "source": {"type": "base64", "media_type": mt, "data": data}})
+        elif "pdf" in p:
+            _, data = b64(p["pdf"])
+            out.append({"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": data}})
+        else:
+            raise ValueError(f"unknown part {list(p)}")
+    return out
+
+
 @register("llm", "anthropic")
 class Claude(LLM):
     needs = ("ANTHROPIC_API_KEY",)
+    family = "claude"
 
     def __init__(self, cfg: dict):
         super().__init__(cfg)
@@ -33,20 +52,7 @@ class Claude(LLM):
     # request building ------------------------------------------------------------------------------------------
 
     def _content(self, parts: list) -> list[dict]:
-        from panko.providers.llm import b64
-        out = []
-        for p in parts:
-            if isinstance(p, str):
-                out.append({"type": "text", "text": p})
-            elif "image" in p:
-                mt, data = b64(p["image"])
-                out.append({"type": "image", "source": {"type": "base64", "media_type": mt, "data": data}})
-            elif "pdf" in p:
-                _, data = b64(p["pdf"])
-                out.append({"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": data}})
-            else:
-                raise ValueError(f"unknown part {list(p)}")
-        return out
+        return content_blocks(parts)
 
     def params(self, a: Ask) -> dict:
         """The Messages API body for one request (shared by `ask`, `count_tokens` and batches)."""

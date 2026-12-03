@@ -1,5 +1,6 @@
 """Which way the model's work gets done: chat mode (the learner's own Claude, through `panko mcp`) or API mode (Panko
-calls the model with a key, paid). Both can be available at once; the hub shows each one's state.
+calls the model itself: with a key, paid; or on the learner's Claude plan through Claude Code, or a model on this
+computer, at no cost here: `paid_by`). Both can be available at once; the hub shows each one's state.
 
 Chat mode can't be detected from here (Claude starts the server when it wants it), so the MCP server notes the time
 of each tool call in `data/work/chat.json`; "connected" means a call in the last few minutes.
@@ -46,16 +47,44 @@ def chat() -> dict:
 
 
 def api() -> dict:
-    """{"ready": bool, "provider": name, "model": model}: whether paid steps can run here."""
+    """{"ready": bool, "provider": name, "model": model, "paid_by": "" or who pays}: whether Panko can run the model's
+    steps itself here, and whether they cost anything (`paid_by` empty = per token, priced first)."""
     try:
         from panko import providers
         chain = providers.chain("llm")
     except Exception:  # a provider that can't load means API mode isn't ready
         chain = []
     if not chain:
-        return {"ready": False, "provider": "", "model": ""}
+        return {"ready": False, "provider": "", "model": "", "paid_by": ""}
     p = chain[0]
-    return {"ready": True, "provider": p.name, "model": getattr(p, "model", "")}
+    return {"ready": True, "provider": p.name, "model": getattr(p, "model", ""), "paid_by": getattr(p, "paid_by", "")}
+
+
+def plan() -> dict:
+    """Your Claude plan as Panko's model (`claude-code` first in `[llm] chain`): whether it can be, and whether it is.
+    {"available", "on", "installed", "logged_in", "detail", "model"}. Never on a server."""
+    from panko import providers
+    from panko.config import hosted, settings
+    if hosted():
+        return {"available": False, "on": False, "installed": False, "logged_in": False, "model": "",
+                "detail": "not on a server: a Claude plan belongs to one person"}
+    p = providers.get("llm", "claude-code")
+    st = p.status()
+    chain = settings().get("llm", {}).get("chain", [])
+    return {"available": st["logged_in"], "on": bool(chain) and chain[0] == "claude-code", **st, "model": p.model}
+
+
+def use_plan(on: bool) -> dict:
+    """Put `claude-code` first in `[llm] chain` (in config/hub.toml), or take it out again. Returns `plan()`."""
+    from panko.config import save_choices, settings
+    chain = [c for c in settings().get("llm", {}).get("chain", []) if c != "claude-code"]
+    if on:
+        st = plan()
+        if not st["available"]:
+            raise ValueError(st["detail"])
+        chain = ["claude-code", *chain]
+    save_choices("llm", {"chain": chain})
+    return plan()
 
 
 def state() -> dict:

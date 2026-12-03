@@ -194,7 +194,8 @@ def _deck(sid, s, todo, ctx, store, answered, run_vars, kw, rep):
             if ev and ev["panko"]:
                 e = ev["panko"]
                 known[u].append({"kind": e.get("kind") or "word", "ar": e["ar"], "gloss": e.get("gloss") or r["en"]
-                                 or "-", "known_id": e["id"]})
+                                 or "-", "known_id": e["id"],
+                                 "origin": {"deck": sid, "nid": r["nid"], "studied": bool(r.get("studied"))}})
             else:
                 todo_rows.append(work.deck_row(r) | {"evidence": _evidence_lines(ev) if ev else ["no local evidence"]})
         rows[u] = todo_rows
@@ -232,7 +233,7 @@ def _deck(sid, s, todo, ctx, store, answered, run_vars, kw, rep):
 def estimate(sid: str, units: list[str] | None = None, n: int = 5, llm_provider=None) -> dict:
     """What `run` would cost for these units: extract input counted on the real pages, the rest from measured
     averages (check and pictures run only on new items, so a source full of known words costs less)."""
-    from panko.providers.llm import price
+    from panko.providers.llm import price_of
     s = work.source(sid)
     todo = units or work.next_work(sid, n)
     first = "deck" if s["type"] == "deck" else "extract"
@@ -245,9 +246,11 @@ def estimate(sid: str, units: list[str] | None = None, n: int = 5, llm_provider=
     else:
         asks = [prompts.ask("extract", u, _parts(sid, u), run=run) for u in todo]
     est = llm.estimate(p, asks, llm.expected_out(first, p.model))
-    pr = price(p.model) or {"input": 0, "output": 0}
+    pr = price_of(p) or {"input": 0, "output": 0}
     rest = (("pictures-plan", 2100),) if first == "deck" else (("check", 3400), ("pictures-plan", 2100))
     follow = sum((tin * pr["input"] + llm.expected_out(t, p.model) * pr["output"]) / 1e6 for t, tin in rest) * len(todo)
     total = est["usd"] + follow
+    if p.paid_by:
+        return llm.plan(p, {"units": len(todo), "model": p.model})
     return {"units": len(todo), "model": p.model, f"{first}_usd": est["usd"], "check_and_pictures_usd": round(follow, 4),
             "usd": round(total, 2), "usd_batch": round(total / 2, 2)}
