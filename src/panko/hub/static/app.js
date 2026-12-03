@@ -124,7 +124,8 @@ const HINTS = {
   'reference data': 'Dictionaries and word lists checks look words up in. The open ones download for free.',
   'chat mode': 'Use Panko from your own Claude, so reading sources costs nothing here.',
   'disk': 'How much room your Panko takes, and what takes it. Only parts that cost nothing to fill again can be emptied here.',
-  'how panko reads': 'Two ways to do the model’s work: chat mode (your own Claude uses Panko’s tools, on your subscription) or API mode (Panko calls the model with your key, paid and priced first). You can have both; the bar at the bottom shows which is in use.',
+  'how panko reads': 'Two ways to do the model’s work: chat mode (your own Claude uses Panko’s tools, on your subscription) or Panko calls the model itself, from these pages: with your API key (paid, priced first) or on your Claude plan through Claude Code on this computer (no spend). You can have both; the bar at the bottom shows which is in use.',
+  'your claude plan': 'Panko runs the model’s steps from these pages through Claude Code on this computer, signed in to your Claude account: no API key and nothing spent, but your plan’s usage limits apply.',
   'your language': 'What this Panko folder teaches. Everything about the language comes from here.',
   'this month': 'Spend on the language model this month. Each paid step is priced before it runs.',
 };
@@ -205,7 +206,7 @@ function ask({ title, body = '', question = 'Do you want to proceed?', options, 
 
 const confirmIt = (title, body, yes = 'Yes') => ask({ title, body, options: [{ label: yes, value: () => true }, { label: 'No' }] });
 
-const EST_NAMES = { usd: 'estimate', usd_batch: 'as a batch', extract_usd: 'reading', check_and_pictures_usd: 'checks and picture plans',
+const EST_NAMES = { usd: 'estimate', usd_batch: 'as a batch', paid_by: 'runs on', extract_usd: 'reading', check_and_pictures_usd: 'checks and picture plans',
   units: 'units', entries: 'entries', cards: 'cards', groups: 'groups', model: 'model', clips: 'audio clips',
   characters: 'characters', minutes: 'minutes', tracks: 'tracks', sheets: 'contact sheets', unplanned: 'without a plan yet' };
 function estRows(est) {
@@ -216,6 +217,11 @@ function estRows(est) {
 const nothing = est => ['units', 'entries', 'cards', 'groups', 'clips', 'tracks'].some(k => k in est && (Array.isArray(est[k]) ? !est[k].length : !est[k]));
 
 async function paid(title, est, { batch = true } = {}) {
+  if (est.paid_by) {   // your Claude plan, or a model on this computer: nothing to price
+    const rows = estRows(Object.fromEntries(Object.entries(est).filter(([k]) => !/usd/.test(k))));
+    return ask({ title, body: html`<div class="kv">${rows}</div><p class="faint mt-s">Nothing is spent here${est.paid_by === 'your Claude plan' ? ': it counts toward your Claude plan’s usage limits, and stops if you reach one' : ''}.</p>`,
+      options: [{ label: 'Yes, go ahead', value: () => ({ batch: false }) }, { label: 'No' }] });
+  }
   const body = html`<div class="kv">${estRows(est)}</div>`;
   if (est.usd == null) return ask({ title, body, options: [{ label: 'Yes, go ahead (paid)', value: () => ({}) }, { label: 'No' }] });
   const def = Math.max(0.05, Math.ceil(est.usd * 1.5 * 100) / 100);
@@ -367,17 +373,19 @@ const learning = m => {
 };
 
 /* Which way the model's work is done: chat mode (your Claude, through Panko's tools; free here) or API mode (Panko
-   calls the model with your key; paid, always priced first). Chat counts as connected for a while after its last call. */
+   calls the model itself: with your key, paid and always priced first; or on your Claude plan through Claude Code, or a
+   model on this computer, free here: `paid_by`). Chat counts as connected for a while after its last call. */
 const since = s => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 function modeInfo(md) {
   if (!md) return null;
   const c = md.chat, a = md.api;
   const chat = c.active ? `Chat mode: your Claude used Panko’s tools ${since(c.ago)}. Reading and deciding there costs nothing here.`
     : c.last ? `Chat mode: last used ${since(c.ago)}.` : 'Chat mode: not used yet. Connect your Claude under setup → chat mode.';
-  const api = a.ready ? `API mode: ready (${a.model || a.provider}). Paid steps here use your key, and always show the price first.`
-    : 'API mode: no key, so paid steps are off.';
-  const [cls, label] = c.active ? ['chat', a.ready ? 'chat mode · API key set' : 'chat mode']
-    : a.ready ? ['api', 'API mode · paid']
+  const api = !a.ready ? 'API mode: no key, so paid steps are off.'
+    : a.paid_by ? `Steps here run on ${a.paid_by} (${a.model || a.provider}): nothing is spent here${a.paid_by === 'your Claude plan' ? ', and your plan’s usage limits apply' : ''}.`
+    : `API mode: ready (${a.model || a.provider}). Paid steps here use your key, and always show the price first.`;
+  const [cls, label] = c.active ? ['chat', !a.ready ? 'chat mode' : a.paid_by ? `chat mode · ${a.paid_by === 'your Claude plan' ? 'Claude plan' : 'local model'} set` : 'chat mode · API key set']
+    : a.ready ? ['api', a.paid_by === 'your Claude plan' ? 'your Claude plan' : a.paid_by ? 'local model' : 'API mode · paid']
     : c.last && c.ago < 30 * 86400 ? ['idle', 'chat mode · idle'] : ['none', 'no model connected'];
   return { cls, label, chat, api, tip: chat + '\n' + api };
 }
@@ -1229,7 +1237,7 @@ async function sourceView(el, sid, r) {
         <button class="${d.llm_ready ? 'pri' : ''}" data-a="run" ${P.todo && d.llm_ready ? '' : 'disabled'}><span class="paid">$</span>read them with the model</button>
         <button data-a="ingest" ${P.submitted ? '' : 'disabled'}>ingest ${plural(P.submitted, 'ready unit')}</button>
       </div>
-      ${d.llm_ready ? '' : html`<p class="faint mt-s">Reading with the model needs an API key: <a href="#/setup">add <code>ANTHROPIC_API_KEY</code> in setup</a>.</p>`}
+      ${d.llm_ready ? '' : html`<p class="faint mt-s">Reading with the model needs an API key or your Claude plan: <a href="#/setup">set one up in setup</a>.</p>`}
       ${P.todo ? html`<details class="mt-s" ${d.llm_ready ? '' : 'open'}><summary>or read it in chat, free</summary>
         <p class="muted-p mt-s">With Panko connected to your own Claude (<a href="#/setup">setup → chat mode</a>), ask it:</p>
         <div class="snippet mt-s"><pre>Work through the Panko source "${s.title}" (${sid}) and submit each unit.</pre></div>
@@ -1517,7 +1525,7 @@ VIEWS.pictures = async (el, r) => {
       <div class="acts mt"><div class="seg"><button data-a="st" data-s="active" class="${status === 'active' ? 'on' : ''}">active</button><button data-a="st" data-s="candidate" class="${status === 'candidate' ? 'on' : ''}">inbox</button></div>
         <label class="dim">at most <input id="p-lim" type="number" min="1" value="${Math.min(50, d.todo || 50)}"> cards</label>
         <button class="${d.llm_ready ? 'pri' : ''}" data-a="decide" ${d.todo && d.llm_ready ? '' : 'disabled'}><span class="paid">$</span>choose pictures with the model</button></div>
-      ${d.llm_ready ? '' : html`<p class="faint mt-s">Choosing with the model here needs an API key: <a href="#/setup">add <code>ANTHROPIC_API_KEY</code> in setup</a>.</p>`}
+      ${d.llm_ready ? '' : html`<p class="faint mt-s">Choosing with the model here needs an API key or your Claude plan: <a href="#/setup">set one up in setup</a>.</p>`}
       ${d.todo ? html`<details class="mt-s" ${d.llm_ready ? '' : 'open'}><summary>or choose them in chat, free</summary>
         <p class="muted-p mt-s">With Panko connected to your own Claude (<a href="#/setup">setup → chat mode</a>), ask it:</p>
         <div class="snippet mt-s"><button data-a="copy-ask">copy</button><pre id="p-ask">Use Panko to choose pictures for my ${status === 'active' ? 'active cards' : 'inbox cards'}${tag ? ` tagged ${tagName(tag)}` : ''}.</pre></div>
@@ -1715,7 +1723,7 @@ VIEWS.examples = async (el, r) => {
       <p class="muted-p">Or let the model write them here, with your API key: it picks from the same sentences first.</p>
       <div class="acts mt"><label class="dim">at most <input id="x-lim" type="number" min="1" value="${Math.min(100, d.todo)}"> cards</label>
         <button class="${d.llm_ready ? 'pri' : ''}" data-a="write" ${d.llm_ready ? '' : 'disabled'}><span class="paid">$</span>write examples with the model</button></div>
-      ${d.llm_ready ? '' : html`<p class="faint mt-s">Writing them here needs an API key: <a href="#/setup">add <code>ANTHROPIC_API_KEY</code> in setup</a>. Chat mode needs none.</p>`}` : html`<p class="empty mt">Every card here has one.</p>`}
+      ${d.llm_ready ? '' : html`<p class="faint mt-s">Writing them here needs an API key or your Claude plan: <a href="#/setup">set one up in setup</a>. Chat mode needs neither.</p>`}` : html`<p class="empty mt">Every card here has one.</p>`}
     </section>
     <details class="box" data-fold="examples-waiting" open><summary class="t">waiting for an example <span class="dim">${n(d.todo)}</span></summary>
       ${d.todo ? paged(d.cards, 'examples', c => html`<tr class="row" data-href="#/cards?status=all&id=${c.id}"><td class="nw faint">${c.id}</td><td>${tgt(c.ar, '')}</td><td class="dim">${c.tl || ''}</td><td>${c.gloss}</td>
@@ -1897,7 +1905,7 @@ VIEWS.setup = async (el, r) => {
   const d = await api('/setup');
   if (!d.config) return setupWizard(el, d);
   if (r?.q?.again) return setupWizard(el, d);
-  const [ready, K] = await Promise.all([api('/readiness'), api('/setup/keys')]);
+  const [ready, K, plan] = await Promise.all([api('/readiness'), api('/setup/keys'), api('/setup/plan').catch(() => null)]);
   const hosted = !!S.meta.hosted;
   put(el, html`<div class="page-h"><h1>setup</h1><span class="sub">${hosted ? 'your Panko on the server' : tilde(d.path)}</span></div>
     <section class="box"><div class="t">your language</div><p>${S.meta.language}, ${learning(S.meta)}, glosses in ${S.meta.gloss_language}.</p>
@@ -1930,6 +1938,12 @@ VIEWS.setup = async (el, r) => {
       <p class="faint mt-s">Open the file: Claude's desktop app installs Panko's tools, set to this Panko folder. It runs the released Panko from PyPI.</p>
       ${d.chat ? html`<details class="mt"><summary>Claude Code, or by hand</summary><p class="muted-p mt-s">Add this to Claude's MCP config (this copy of Panko), then restart it.</p>
         <div class="snippet mt-s"><button data-a="copy">copy</button><pre id="snip">${d.chat}</pre></div></details>` : ''}`}</section>
+    ${hosted || !plan ? '' : html`<section class="box" id="plan"><div class="t">your Claude plan <span class="dim">no API key, nothing spent</span></div>
+      <p class="muted-p">Let Panko run the model’s steps from these pages (reading sources, checks, pictures, examples) through Claude Code on this computer, signed in to your Claude account. Your plan’s usage limits apply; there are no half-price batches.</p>
+      <div class="check-row mt-s"><span class="${plan.on ? 'acc' : plan.available ? 'ok' : 'faint'}">${plan.on ? '●' : plan.available ? '✔' : '○'}</span><span>${plan.on ? html`On: steps here use your Claude plan (${plan.model}).` : plan.available ? 'Claude Code is signed in to your Claude account.' : plan.detail}</span></div>
+      ${plan.on ? html`<div class="acts mt"><button data-a="plan-off">stop using my Claude plan here</button></div>`
+        : plan.available ? html`<div class="acts mt"><button class="pri" data-a="plan-on">use my Claude plan for steps here</button></div>`
+        : html`<p class="faint mt-s">Install Claude Code (<code>npm install -g @anthropic-ai/claude-code</code>, or see claude.com/claude-code), run <code>claude</code> once and sign in with your Claude account, then reload this page.</p>`}</section>`}
     <section class="box" id="disk"><div class="t">disk</div><div id="disk-in">${loading()}</div></section>
     <section class="box"><div class="t">look</div><div class="acts"><button data-a="theme">switch light / dark</button><button data-a="tour">show me around</button><span class="dim kbd-hint">or press <kbd>t</kbd> to switch</span></div></section>`);
   const diskPaint = async () => {
@@ -1955,6 +1969,14 @@ VIEWS.setup = async (el, r) => {
       } catch (e) { toast(html`<span class="bad">✘</span> ${e.message}`, 'bad', 0); }
     },
     refs: () => startJob('/refs/download', {}, () => VIEWS.setup(el)),
+    'plan-on': async () => {
+      try { await api('/setup/plan', { body: { on: true } }); toast(html`<span class="ok">✔</span> steps here now use your Claude plan`, 'ok'); await refreshCounts(); VIEWS.setup(el); }
+      catch (e) { toast(html`<span class="bad">✘</span> ${e.message}`, 'bad', 0); }
+    },
+    'plan-off': async () => {
+      try { await api('/setup/plan', { body: { on: false } }); toast('stopped using your Claude plan here'); await refreshCounts(); VIEWS.setup(el); }
+      catch (e) { toast(html`<span class="bad">✘</span> ${e.message}`, 'bad', 0); }
+    },
     'open-config': () => api('/open', { body: { what: 'config' } }).catch(e => toast(e.message, 'bad')),
     'open-folder': () => api('/open', { body: { what: 'folder' } }).catch(e => toast(e.message, 'bad')),
     'clear-key': async b => {

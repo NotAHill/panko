@@ -174,7 +174,8 @@ def apply(store, decisions: dict) -> dict:
 def estimate(groups: list[dict], llm_provider=None) -> dict:
     p = llm_provider or llm.provider(task="clashes")
     est = llm.estimate(p, _asks(groups), llm.expected_out("clashes", p.model))
-    return {"groups": len(groups), "model": p.model, "usd": round(est["usd"], 2), "usd_batch": round(est["usd"] / 2, 2)}
+    return llm.plan(p, {"groups": len(groups), "model": p.model, "usd": round(est["usd"], 2),
+                        "usd_batch": round(est["usd"] / 2, 2)})
 
 
 def save(decisions: dict, path: Path) -> None:

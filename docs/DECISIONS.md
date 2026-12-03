@@ -2,6 +2,19 @@
 
 Newest first. One paragraph each: what, and why. Reverse one by adding a new entry.
 
+**2026-12-03 · Your Claude plan can do API mode's steps, through Claude Code on your own computer.** Chat mode
+spends nothing but means working from a Claude app; API mode works from the hub but needs paid credits. A third way
+gets both: the `claude-code` model provider runs the Claude Code command line the learner installed and signed in to
+(`claude -p`, headless: Panko's prompt as the whole system prompt, no tools, no MCP servers, no customisations,
+nothing saved, the schema in `--json-schema`, page images on stdin), so the hub's buttons and `panko work run` run on
+the learner's plan. Panko never signs anyone in: Anthropic doesn't let third-party apps offer sign-in with a Claude
+account, so it only runs the learner's own `claude`, and drops any API key from its environment so the plan, not
+the API, answers. Not on a server (a plan belongs to one person: hosted learners keep chat mode). Providers say
+who pays (`paid_by`): those not paid per token show no price, no budget and no batches, and a plan usage limit stops
+a run like running out of credits. Same prompts and schemas, so results match API mode with the same model. Also
+`openai-compatible` (any OpenAI-style server at `base_url`, a local model free), with the warning that open models
+did much worse on the house rules; re-run the three-model test before trusting one.
+
 **2026-11-28 · Only words get example sentences.** A phrase is already its own example, so phrases are never flagged "no example", never counted on the overview and never sent to `panko examples` or chat mode's examples step. Replaces the 2026-11-27 rule that phrases of up to four words needed one too (your call).
 
 **2026-11-27 · A full Panko stops adding files, never stops working.** At its quota a hosted Panko still opens,

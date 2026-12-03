@@ -105,6 +105,10 @@ class Answer:
 
 class LLM(Provider):
     model = ""
+    family = ""          # "claude" for Claude models: `[llm.tasks]` sends a claude-* model to a provider of this family
+    paid_by = ""         # "" = per token, priced from `[llm.prices]`; else who pays instead ("your Claude plan",
+                         # "this computer"): nothing is spent here, so steps aren't priced or held to a budget
+    workers = 0          # most requests at once (0 = the caller's choice)
 
     def ask(self, a: Ask) -> Answer:
         raise NotImplementedError

@@ -9,6 +9,9 @@
 - usage log: each paid answer is appended to data/llm-usage.jsonl (`panko llm usage` sums it);
 - batch=True submits the uncached asks as one half-price batch instead; `collect()` saves the answers into the
   cache when the batch is done, and running the same command again then returns them.
+
+A provider that isn't paid per token (`paid_by`: your Claude plan through `claude-code`, a model on this computer)
+runs the same way, cached and logged, but at $0: no price, no budget, no batches.
 """
 from __future__ import annotations
 
@@ -53,13 +56,20 @@ def provider(name: str | None = None, task: str | None = None) -> LLM:
     if name:
         ready = [p for p in ready if p.name == name]
     if not ready:
-        raise RuntimeError("no language model is ready: set ANTHROPIC_API_KEY (or another provider) in .env, "
-                           "and check `[llm] chain` in config/panko.toml")
+        raise RuntimeError("no language model is ready: set ANTHROPIC_API_KEY (or another provider) in .env, or use "
+                           "your Claude plan (\"claude-code\"), and check `[llm] chain` in config/panko.toml")
     model = settings().get("llm", {}).get("tasks", {}).get(task or "")
     if not model:
         return ready[0]
-    p = next((x for x in ready if (x.name == "anthropic") == model.startswith("claude")), ready[0])
+    p = next((x for x in ready if (x.family == "claude") == model.startswith("claude")), ready[0])
     return type(p)({**p.cfg, "model": model})
+
+
+def plan(p: LLM, est: dict) -> dict:
+    """A step's estimate for a provider that isn't paid per token: $0, no batch price, and who pays instead."""
+    if not p.paid_by:
+        return est
+    return est | {"usd": 0, "usd_batch": None, "paid_by": p.paid_by}
 
 
 def budget_default() -> float:
@@ -115,18 +125,18 @@ def expected_out(task: str, model: str | None = None) -> int:
 def estimate(p: LLM, asks: list[Ask], expect_out: int, sample: int = 5) -> dict:
     """Cost of sending `asks` (the uncached ones) to `p`. Input tokens are counted on up to `sample` asks and
     scaled; `expect_out` is the expected output tokens per ask (thinking included)."""
-    from panko.providers.llm import price
+    from panko.providers.llm import price_of
     n = len(asks)
     if not n:
-        return {"asks": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "usd_batch": 0.0, "priced": True}
+        return plan(p, {"asks": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "usd_batch": 0.0, "priced": True})
     step = max(1, n // sample)
     counted = [c for c in (p.count_tokens(a) for a in asks[::step][:sample]) if c is not None]
     per_in = sum(counted) / len(counted) if counted else sum(len(str(x)) for x in asks[0].parts + [asks[0].system]) / 3
     tin, tout = int(per_in * n), expect_out * n
-    pr = price(p.model)
+    pr = price_of(p)
     usd = (tin * pr["input"] + tout * pr["output"]) / 1e6 if pr else 0.0
-    return {"asks": n, "input_tokens": tin, "output_tokens": tout, "usd": round(usd, 4), "usd_batch": round(usd / 2, 4),
-            "priced": bool(pr), "model": p.model}
+    return plan(p, {"asks": n, "input_tokens": tin, "output_tokens": tout, "usd": round(usd, 4),
+                    "usd_batch": round(usd / 2, 4), "priced": bool(pr), "model": p.model})
 
 
 def run(task: str, asks: list[Ask], *, expect_out: int | None = None, budget: float | None = None, batch: bool = False,
@@ -142,11 +152,19 @@ def run(task: str, asks: list[Ask], *, expect_out: int | None = None, budget: fl
     todo = [a for a in asks if a.id not in out]
     if not todo:
         return out
-    est = estimate(p, todo, expect_out or expected_out(task, p.model))
-    cost_now = est["usd_batch"] if batch else est["usd"]
     say = (lambda *m: None) if quiet else (lambda *m: print(*m, file=sys.stderr, flush=True))
-    say(f"{task}: {len(out)} cached, {len(todo)} to ask {p.name}/{p.model}"
-        + (f", about ${cost_now:.2f}{' (batch, half price)' if batch else ''}" if est["priced"] else ", price unknown"))
+    if p.paid_by:
+        if batch:
+            raise ValueError(f"{p.name} has no batches (it runs on {p.paid_by}): run it without --batch")
+        say(f"{task}: {len(out)} cached, {len(todo)} to ask {p.name}/{p.model}, on {p.paid_by} (nothing spent here)")
+        est = {"priced": False, "usd": 0.0}
+        workers = min(workers, p.workers or workers)
+    else:
+        est = estimate(p, todo, expect_out or expected_out(task, p.model))
+    cost_now = est["usd_batch"] if batch else est["usd"]
+    if not p.paid_by:
+        say(f"{task}: {len(out)} cached, {len(todo)} to ask {p.name}/{p.model}"
+            + (f", about ${cost_now:.2f}{' (batch, half price)' if batch else ''}" if est["priced"] else ", price unknown"))
     if est["priced"] and cost_now > budget:
         raise BudgetExceeded(f"{task}: estimated ${cost_now:.2f} is over the budget of ${budget:.2f}; "
                              f"raise it with --budget or [llm] budget_usd")
@@ -185,7 +203,8 @@ def run(task: str, asks: list[Ask], *, expect_out: int | None = None, budget: fl
                     _save(task, keys[ans.id], ans)
             out[ans.id] = ans
     errs = sum(1 for a in todo if out[a.id].error)
-    say(f"{task}: done, ${spent[0]:.2f} spent, {errs} failed" + (f" ({stop[0]})" if stop else ""))
+    say(f"{task}: done, " + (f"on {p.paid_by}" if p.paid_by else f"${spent[0]:.2f} spent") + f", {errs} failed"
+        + (f" ({stop[0]})" if stop else ""))
     return out
 
 

@@ -1617,6 +1617,24 @@ def setup_state(req: Req):
     return out
 
 
+@api("GET", "/setup/plan")
+def setup_plan(req: Req):
+    """Whether your Claude plan (through Claude Code on this computer) can do the model's steps here, and whether it
+    does."""
+    return modes.plan()
+
+
+@api("POST", "/setup/plan")
+def setup_plan_write(req: Req):
+    """{"on": bool}: run the model's steps on your Claude plan (claude-code first in [llm] chain, in hub.toml), or stop."""
+    from panko.config import hosted
+    if hosted():
+        raise ValueError("not on a server: connect your Claude in chat mode instead")
+    out = modes.use_plan(bool(req.body.get("on")))
+    _reload()
+    return out
+
+
 @api("GET", "/setup/keys")
 def setup_keys(req: Req):
     """Which keys are set (never their values), the disk quota on the server."""

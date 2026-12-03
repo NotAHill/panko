@@ -21,6 +21,13 @@ def price(model: str) -> dict | None:
     return dict(zip(keys, p, strict=False)) if isinstance(p, list) else p
 
 
+def price_of(p) -> dict | None:
+    """What one provider's tokens cost: zero when it isn't paid per token (`paid_by`), else `[llm.prices]`."""
+    if getattr(p, "paid_by", ""):
+        return {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
+    return price(p.model)
+
+
 def cost(model: str, usage: dict, batch: bool = False) -> float:
     p = price(model)
     if not p:
@@ -36,4 +43,4 @@ def b64(path) -> tuple[str, str]:
     return mt, base64.standard_b64encode(path.read_bytes()).decode()
 
 
-from panko.providers.llm import claude, openai_chat  # noqa: E402, F401  (registers the providers)
+from panko.providers.llm import claude, claude_code, openai_chat  # noqa: E402, F401  (registers the providers)
