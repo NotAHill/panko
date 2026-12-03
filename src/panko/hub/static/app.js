@@ -267,6 +267,7 @@ const COMMANDS = [
   ['/tags', 'cards by tag', () => go('#/cards?status=all&tag=')],
   ['/sources', 'what you learn from', () => go('#/sources')],
   ['/add', 'add a source', () => go('#/sources?add=1')],
+  ['/record', 'record a lesson', () => go('#/sources?rec=1')],
   ['/library', 'ready-made decks to add to yours', () => go('#/library')],
   ['/checks', 'tool checks and gloss clashes', () => go('#/checks')],
   ['/verify', 'run the free tool checks on the inbox', () => startJob('/verify', { status: 'candidate' })],
@@ -415,6 +416,7 @@ function paintStatus() {
   const q = S.jobs.filter(j => j.status === 'queued').length;
   put($('#status'), html`<span>${m.config ? m.language || 'set up' : 'not set up yet'}</span><span class="path">${m.hosted ? '' : tilde(m.root)}</span>
     ${run ? html`<a class="job" href="#/jobs/${run.id}"><span class="spin">✻</span> ${run.title}… ${dur(run.started)}${q ? `, ${q} queued` : ''}</a>` : ''}
+    ${S.rec?.recording ? html`<a class="rec-bar" href="#/sources"><span class="rec-dot"></span> recording ${mmss(recSecs())}</a>` : ''}
     <span class="grow"></span>${diskBadge()}${modeBadge()}${S.spend != null ? html`<a href="#/usage" class="dim">${usd(S.spend)} this month</a>` : ''}<span class="kbd-hint"><kbd>?</kbd> keys</span>`);
   put($('#top-meta'), html`${m.config ? learning(m) : html`<a href="#/setup">set up</a>`}${m.hosted ? html` · <a href="/host/account" title="your account: password, download your data, sign out">account</a>` : ''}`);
 }
@@ -1118,8 +1120,8 @@ VIEWS.sources = async (el, r) => {
   if (r.args[0]) return sourceView(el, r.args[0], r);
   const { sources, known } = await api('/sources');
   const earlier = known.filter(k => !k.queued);
-  put(el, html`<div class="page-h"><h1>sources</h1><span class="sub">${plural(sources.length + earlier.length, 'source')}</span><span class="grow"></span><button class="pri" data-a="add">+ add a source</button></div>
-    <div id="addbox"></div>
+  put(el, html`<div class="page-h"><h1>sources</h1><span class="sub">${plural(sources.length + earlier.length, 'source')}</span><span class="grow"></span>${S.meta?.hosted ? '' : html`<button data-a="rec" title="record a lesson's call and your microphone on this Mac">● record a lesson</button>`}<button class="pri" data-a="add">+ add a source</button></div>
+    <div id="recbox"></div><div id="addbox"></div>
     ${sources.length ? html`<section class="box"><div class="t">your sources</div><table class="t"><thead><tr><th>title</th><th>kind</th><th class="r">units</th><th>read</th><th class="r">to ingest</th><th class="r">held</th></tr></thead><tbody>
       ${sources.map(s => html`<tr class="row" data-href="#/sources/${encodeURIComponent(s.id)}"><td>${s.title}<div class="faint">${s.id}${s.date ? ', ' + s.date : ''}</div></td>
         <td class="dim">${s.kind} <span class="faint">${s.type}</span></td><td class="r num">${s.transcribe_first ? html`<span class="warn">transcribe first</span>` : n(s.units)}</td>
@@ -1138,9 +1140,68 @@ VIEWS.sources = async (el, r) => {
       <p class="faint mt-s">Trust decides which source wins when two disagree: your teacher high, shared decks low. Open one to see its cards.</p></section>` : ''}
     <section class="box"><div class="t">reading in chat <span class="dim">no API spend</span></div><p class="muted-p">Your own Claude can read the units instead of the API:
       connect Panko once (<a href="#/setup">setup → chat mode</a>), then ask Claude to work through a source with Panko. What it submits shows up here, ready to ingest.</p></section>`);
-  actions(el, { add: () => addForm() });
+  actions(el, { add: () => addForm(), rec: () => recBox(true) });
   if (r.q.add) addForm();
+  if (!S.meta?.hosted) recBox(!!r.q.rec);
 };
+
+// ---- recording a lesson (media/record.py): the call's sound and your microphone, two files, then a source --------
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const recSecs = () => S.rec ? S.rec.seconds + (Date.now() - S.rec.at) / 1000 : 0;
+async function recState() {
+  try { S.rec = { ...(await api('/record')), at: Date.now() }; } catch (e) { S.rec = null; }
+  paintStatus();
+  clearInterval(S.recT);
+  if (S.rec?.recording) S.recT = setInterval(() => { paintStatus(); const t = $('#rec-t'); if (t) t.textContent = mmss(recSecs()); }, 1000);
+  return S.rec;
+}
+async function recBox(open) {
+  const box = $('#recbox');
+  if (!box) return;
+  const st = await recState();
+  if (!st) return;
+  if (!st.available) return open ? put(box, html`<section class="box"><div class="t">record a lesson</div><p class="muted-p">${st.why}</p></section>`) : null;
+  if (st.recording) {
+    put(box, html`<section class="box accent"><div class="t"><span class="rec-dot"></span> recording ${st.title ? html`<span class="dim">${st.title}</span>` : ''}</div>
+      <p class="rec-big num" id="rec-t">${mmss(recSecs())}</p>
+      <p class="muted-p">Two files: ${st.app ? html`the sound of <b>${st.app}</b>` : 'everything this Mac plays (the call)'}, and your microphone (${st.mic}). You can leave this page; the bar at the bottom keeps the time.</p>
+      <div class="acts mt"><button class="pri" id="rec-stop">■ stop and add it</button><span id="rec-msg" class="dim"></span></div></section>`);
+    $('#rec-stop').onclick = async () => {
+      $('#rec-stop').disabled = true;
+      put($('#rec-msg'), loading('saving'));
+      try {
+        const out = await api('/record/stop', { body: {} });
+        await recState();
+        box.innerHTML = '';
+        toast(html`<span class="ok">✔</span> saved ${out.minutes} min as ${out.title}${out.silent.length ? html`<div class="warn">the ${out.silent.map(t => t === 'call' ? "call's" : 'microphone').join(' and ')} track is silent</div>` : ''}`, out.silent.length ? 'bad' : 'ok', 0);
+        go(`#/sources/${encodeURIComponent(out.id)}`);
+      } catch (e) { put($('#rec-msg'), html`<span class="bad">✘ ${e.message}</span>`); $('#rec-stop').disabled = false; }
+    };
+    return;
+  }
+  if (!open) return;
+  put(box, html`<section class="box accent"><div class="t">record a lesson</div>
+    <p class="muted-p">Panko records two files on this Mac: the call's sound (your teacher) and your microphone (you), so it knows who said what. Afterwards it's a source like any other: transcribe it, and the words your teacher says become cards with their voice. Your own voice is never put on a card. Wear headphones, so your microphone hears only you. <b>Ask your teacher first.</b></p>
+    <div class="form mt">
+      <label class="f"><span>title <span class="faint">optional</span></span><input id="rec-title" placeholder="Lesson: at the market"></label>
+      <label class="f"><span>whose sound <span class="faint">the call</span></span><select id="rec-app"><option value="">everything this Mac plays</option></select></label>
+    </div>
+    <p class="faint mt-s">The first time, macOS asks to let the app you run Panko in use the microphone and record the screen and system audio (Privacy & Security). Turn it on, then quit and reopen that app and the hub.</p>
+    <div class="acts mt"><button class="pri" id="rec-go">● start recording</button><button data-a="cancel">cancel</button><span id="rec-msg" class="dim"></span></div></section>`);
+  actions(box, { cancel: () => { box.innerHTML = ''; } });
+  api('/record/apps').then(d => {
+    const sel = $('#rec-app');
+    if (sel) d.apps.forEach(a => sel.append(Object.assign(document.createElement('option'), { value: a, textContent: `only ${a}` })));
+  }).catch(e => put($('#rec-msg'), html`<span class="warn">${e.message}</span>`));
+  $('#rec-go').onclick = async () => {
+    $('#rec-go').disabled = true;
+    put($('#rec-msg'), loading('starting'));
+    try {
+      await api('/record/start', { body: { title: $('#rec-title').value.trim(), app: $('#rec-app').value } });
+      recBox(false);
+    } catch (e) { put($('#rec-msg'), html`<span class="bad">✘ ${e.message}</span>`); $('#rec-go').disabled = false; }
+  };
+}
 
 const KINDS = ['lesson', 'teacher-sheet', 'book', 'media', 'deck', 'notes'];
 function addForm() {
@@ -2502,5 +2563,6 @@ async function start() {
   await route();
   refreshCounts();
   pollJobs();
+  if (!S.meta.hosted) recState();     // a recording started before a reload keeps its timer in the bar
 }
 start();

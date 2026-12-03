@@ -2,6 +2,17 @@
 
 Newest first. One paragraph each: what, and why. Reverse one by adding a new entry.
 
+**2026-12-03 · Panko records lessons itself, on a Mac: the call's sound and your microphone as two files.**
+`panko record` (and the hub's "record a lesson" on the sources page) captures what the Mac plays with ScreenCaptureKit
+(everything but Panko's own sound, or one app's) and the microphone with AVFoundation, through PyObjC (`record`
+extra). Two tracks separate teacher and learner without diarization, and the learner's track is never clipped. Both
+stamp audio with the host clock, and each file starts at the same instant, so `work add CALL --track ME` lines the
+words up; no virtual audio device or ffmpeg capture (the learner's Mac had a silent virtual device as its default
+input, so virtual inputs are skipped). Stopping adds the files as a lesson source (trust 90); transcribing stays a
+separate, paid step. macOS asks the app Panko runs in for Microphone and Screen & System Audio Recording once.
+Mac only, not on a server; Windows and Linux can add their own capture behind the same `Recorder`. Recording a
+lesson needs the teacher's consent, and the hub says so.
+
 **2026-12-03 · Your Claude plan can do API mode's steps, through Claude Code on your own computer.** Chat mode
 spends nothing but means working from a Claude app; API mode works from the hub but needs paid credits. A third way
 gets both: the `claude-code` model provider runs the Claude Code command line the learner installed and signed in to

@@ -13,7 +13,7 @@ chain"* or *"add YouTube as a source"*. Box names match names in the code and in
 flowchart TB
     subgraph Sources
         direction LR
-        L[Lessons<br/>recordings via speech-to-text<br/>+ Granola text]:::part
+        L[Lessons<br/>recorded on your Mac, speech-to-text<br/>+ Granola text]:::part
         T[Teacher sheets<br/>PDF + notes]:::part
         PC[Peace Corps<br/>book done; recordings ready<br/>to give native clips]:::part
         M[Film / TV clips]:::plan
@@ -125,7 +125,8 @@ sequenceDiagram
     participant Panko
     participant STT as Speech-to-text
     participant Reader as Reader (your Claude or panko.llm)
-    You->>Panko: work add lesson.m4a [--track call.m4a] --speakers teacher,me --learner me
+    You->>Panko: record (Mac: call sound + your mic, two files) → a lesson source
+    Note over You,Panko: or work add lesson.m4a [--track call.m4a] --speakers teacher,me --learner me
     Panko->>STT: work transcribe (paid; or --transcript you already have)
     STT-->>Panko: every word with its time and speaker
     Panko->>Reader: 3-minute units: "[m:ss] teacher: …"
@@ -185,6 +186,7 @@ reaches every card without touching review history. Panko never writes `MyNotes`
 | `src/panko/media/voices.py` | the hub's voice picker: the ElevenLabs library by language, accent and gender, samples, and saving the chosen voices (a library voice is added to the account first) |
 | `src/panko/checks.py` | deterministic checks (`panko verify`, `panko_verify`, and at ingest): headword, forms, root, POS and example words of a variety with a `[morph]` analyser against its readings (for Arabic, harakat a subset), hard problems → `panko::doubtful`; other varieties' words without a reference hit listed (`ungrounded`) |
 | `src/panko/providers/morph/` | morphology chain (`[morph]`): `camel.py` runs CAMeL Tools in any environment that has it (helper over stdin, `PANKO_CAMEL_PYTHON`), readings cached in `cache/morph/` |
+| `src/panko/media/record.py` | recording a lesson on a Mac (`panko record`, the hub's record box): ScreenCaptureKit for the call's sound, AVFoundation for the microphone (virtual inputs skipped), both cut to start at the same host-clock instant, AAC files in `data/recordings/<time>/`, then a lesson source with tracks teacher, me |
 | `src/panko/media/clips.py` | native clips: finds where a recording says an item (word times, article-tolerant, never the learner's voice), cuts it with ffmpeg to `data/media/`, and indexes it by text (`data/media/native.json`) for the `native` audio provider |
 | `src/panko/providers/stt/` | speech-to-text chain (`[stt]`): `elevenlabs.py` (Scribe: word times, diarized speakers, language forced from config) |
 | `src/panko/store/` | SQLite store: entries, sources, sightings, Anki links; matching keys from `panko.lang` |

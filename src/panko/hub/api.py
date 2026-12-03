@@ -505,6 +505,65 @@ def add_source(req: Req):
     return {"id": s["id"], "units": len(s["units"]), "type": s["type"]}
 
 
+_REC: dict = {}      # the lesson being recorded on this Mac: {"rec": Recorder, "when", "title"}
+
+
+def _rec_state() -> dict:
+    from panko.config import hosted
+    from panko.media import record
+    why = "recording happens in your own Panko on your Mac, not on the server" if hosted() else record.missing()
+    r = _REC.get("rec")
+    return {"available": not why, "why": why, "recording": bool(r), "seconds": round(r.seconds) if r else 0,
+            "title": _REC.get("title", ""), "app": r.app if r else "", "mic": getattr(r, "mic_used", "") if r else ""}
+
+
+@api("GET", "/record")
+def record_state(req: Req):
+    """Whether a lesson can be recorded here, and the one being recorded."""
+    return _rec_state()
+
+
+@api("GET", "/record/apps")
+def record_apps(req: Req):
+    """Open apps, to record only one's sound; and the microphones."""
+    from panko.media import record
+    _local_only("recording a lesson")
+    return {"apps": record.apps(), "mics": record.mics()}
+
+
+@api("POST", "/record/start")
+def record_start(req: Req):
+    """{"title", "app"}: start recording the call's sound and your microphone (macOS asks for permission once)."""
+    from panko.media import record
+    _local_only("recording a lesson")
+    if _REC.get("rec"):
+        raise ValueError("a lesson is already being recorded")
+    when = dt.datetime.now()
+    r = record.Recorder(record.folder_for(when), app=str(req.body.get("app") or ""))
+    try:
+        r.start()
+    except record.RecordError as e:
+        raise ValueError(str(e)) from e
+    _REC.update(rec=r, when=when, title=str(req.body.get("title") or "").strip())
+    return _rec_state()
+
+
+@api("POST", "/record/stop")
+def record_stop(req: Req):
+    """Stop, save both files and add them as a lesson source (next: transcribe it)."""
+    from panko.media import record
+    r = _REC.get("rec")
+    if not r:
+        raise ValueError("nothing is being recorded")
+    try:
+        out = r.stop()
+    finally:
+        when, title = _REC.get("when"), _REC.get("title", "")
+        _REC.clear()
+    s = record.add_as_source(out, when, title)
+    return {"id": s["id"], "title": s["title"], "minutes": round(out["seconds"] / 60, 1), "silent": out["silent"]}
+
+
 @api("POST", "/sources/{sid}/estimate")
 def run_estimate(req: Req):
     from panko import pipeline

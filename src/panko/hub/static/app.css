@@ -656,3 +656,11 @@ textarea.cfg-text { width: 100%; min-height: 360px; font: 13px/1.5 ui-monospace,
 .status .disk { color: var(--dim); text-decoration: none; margin-right: 12px; }
 .status .disk.near { color: var(--warn); }
 .status .disk.full { color: var(--bad); font-weight: 600; }
+
+/* recording a lesson */
+.rec-dot { display: inline-block; width: .62em; height: .62em; border-radius: 50%; background: var(--bad); vertical-align: .05em;
+  animation: pulse 1.6s ease-in-out infinite; }
+.rec-bar { color: var(--bad); }
+.rec-big { font-size: var(--fs-xl); margin: 4px 0 0; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }

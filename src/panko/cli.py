@@ -90,6 +90,15 @@ def _main(argv=None):
                     "speaker in order of first speaking, for one track), e.g. teacher,me")
     wa.add_argument("--learner", default="", help="recordings: which of those names is you (never used for clips)")
     wa.add_argument("--transcript", default="", help="recordings: a speech-to-text JSON you already have (free)")
+    rc = sub.add_parser("record", help="record a lesson on this Mac: your microphone and the call's sound as two files "
+                        "(needs `uv sync --extra record`, and your teacher's consent); Ctrl-C stops and adds it as a source")
+    rc.add_argument("--title", default="", help="the source's title (default: Lesson <date>)")
+    rc.add_argument("--app", default="", help="record only this app's sound (e.g. Chrome, zoom.us), not the whole Mac's")
+    rc.add_argument("--mic", default="", help="which microphone (default: the Mac's input, skipping virtual devices)")
+    rc.add_argument("--minutes", type=float, default=0, help="stop by itself after this long")
+    rc.add_argument("--speakers", default="teacher,me", help="names for the call's track and yours (default: teacher,me)")
+    rc.add_argument("--no-add", action="store_true", help="only keep the two files; don't add them as a source")
+    rc.add_argument("--list", action="store_true", help="show the microphones and open apps, and stop")
     wt = wsub.add_parser("transcribe", help="speech-to-text for a recording, with word times (paid: [stt] chain)")
     wt.add_argument("source")
     wt.add_argument("--estimate", action="store_true", help="only print how much audio it would send")
@@ -331,6 +340,8 @@ def _main(argv=None):
             print(f"{r['name']:<45} {how:<36} {r['path']}")
     elif args.cmd == "work":
         _work(args, wk)
+    elif args.cmd == "record":
+        _record(args)
     elif args.cmd == "mcp" and args.bundle:
         from panko import mcpb
         from panko.config import ROOT
@@ -604,6 +615,50 @@ def _work(args, parser):
         print(work.decide(args.source, args.unit, args.ar, args.known, args.distinct))
     else:
         parser.print_help()
+
+
+def _record(args):
+    import signal
+    import time
+    from datetime import datetime
+
+    from panko.media import record
+    why = record.missing()
+    if why:
+        raise SystemExit(why)
+    if args.list:
+        print("microphones:", ", ".join(record.mics()))
+        try:
+            print("open apps:", ", ".join(record.apps()))
+        except record.RecordError as e:
+            raise SystemExit(str(e)) from None
+        return
+    now = datetime.now()
+    rec = record.Recorder(record.folder_for(now), app=args.app, mic=args.mic)
+    try:
+        rec.start()
+    except record.RecordError as e:
+        raise SystemExit(str(e)) from None
+    print(f"recording {'the sound of ' + args.app if args.app else 'the call'} and your microphone ({rec.mic_used}) "
+          f"into {rec.folder}: Ctrl-C to stop")
+    stop = []
+    signal.signal(signal.SIGINT, lambda *a: stop.append(1))
+    end = time.time() + args.minutes * 60 if args.minutes else None
+    while not stop and (end is None or time.time() < end):
+        time.sleep(0.5)
+        print(f"\r  {int(rec.seconds) // 60}:{int(rec.seconds) % 60:02d}", end="", flush=True)
+    print()
+    out = rec.stop()
+    print(f"saved {out['seconds'] / 60:.1f} min: {out['call']} and {out['me']}")
+    for t in out["silent"]:
+        print(f"  ! the {'call' if t == 'call' else 'microphone'} track is silent" + (
+            ": was the call playing through this Mac? (check Screen & System Audio Recording)" if t == "call"
+            else ": check the microphone (--list, --mic)"))
+    if args.no_add:
+        return
+    names = [x.strip() for x in args.speakers.split(",") if x.strip()]
+    s = record.add_as_source(out, now, args.title, (names + ["teacher", "me"][len(names):])[:2] if names else ("teacher", "me"))
+    print(f"added as source {s['id']}; next: panko work transcribe {s['id']} --estimate")
 
 
 def _llm(args, parser):

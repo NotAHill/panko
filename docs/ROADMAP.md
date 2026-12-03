@@ -5,6 +5,11 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Recording lessons (2026-12-03):** `panko record` / the hub's "● record a lesson" (sources page) saves the call's
+  sound and your microphone as two aligned files in `data/recordings/` and adds them as a lesson source; next,
+  `work transcribe`. Mac only (`uv sync --extra record`); macOS asks once for Microphone and Screen & System Audio
+  Recording for the app Panko runs in. The capture itself is tested by hand (the microphone half here); the call's
+  half waits for that permission and a real lesson.
 - **Your Claude plan from the hub (2026-12-03):** a `claude-code` model provider runs API mode's steps through
   Claude Code on your own computer, on your Claude plan: no key, nothing spent (hub: setup → your Claude plan; or
   `chain = ["claude-code", …]`). Also `openai-compatible` for local or hosted open-weight models. Not on a server.
