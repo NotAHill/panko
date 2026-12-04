@@ -514,9 +514,9 @@ def _init(args):
                 return ""          # "-" for none (no romanisation, no Wiktionary)
             return ([x.strip() for x in got.split(",")] if isinstance(d[key], list) else got) if got else d[key]
 
-        print("Preset:", "yes, " + setup._slug(d["language"]) if setup.preset(d["language"]) else
+        print("Preset:", f"yes, {d['preset']} ({d['language']})" if d["preset"] else
               "none, so the prompts start neutral: fill in [learner] in the config afterwards")
-        answers = {"language": d["language"],
+        answers = {"language": d["language"], "preset": d["preset"],
                    "script": ask("script", "Script it's written in (Latin, Arabic, Cyrillic, Han…)"),
                    "gloss_language": ask("gloss_language", "Your language (for meanings)"),
                    "varieties": ask("varieties", "Varieties, comma-separated (deck per variety)"),

@@ -116,6 +116,7 @@ model = ""                         # one that reads images, e.g. "qwen2.5vl:32b"
 backend = "mcp"                    # the Anki MCP Server add-on, while Anki is open
 url = "http://127.0.0.1:3141/"
 profile = {{profile}}              # the Anki profile migrations open
+note_types = {{note_types}}        # in this Panko's note type names ("Panko • Word (…)"); never change it: Anki would make new ones
 
 [anki.decks]                       # where each variety's cards go
 {{decks}}
@@ -127,6 +128,8 @@ profile = {{profile}}              # the Anki profile migrations open
 # [learner] describes your main language and holds for every variety. Another language in this Panko is a variety
 # with its own settings: setup's "add a language" (or `panko init --add spanish`) appends a [varieties.<name>] table,
 # whose keys replace these for that variety, and its references as [[evidence.corpora]] entries with `varieties`.
+# A variety of this language can describe itself the same way without a `language` key (Darija and Fusha of Arabic:
+# `name`, spelling, standard, loans, examples): it then gets reading instructions of its own.
 [learner]
 language = {{language}}            # what the cards teach
 script = {{script}}                # its script: a Unicode script name ("Latin", "Arabic", "Cyrillic"…) or a list
@@ -163,3 +166,5 @@ skip = "grammar/function words a picture can't show without text, numbers above 
 web_search = true                  # API mode: let the model search the web for what local evidence doesn't settle
 web_searches_per_item = 2
 {{evidence}}
+
+{{variety_tables}}

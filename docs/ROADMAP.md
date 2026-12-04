@@ -5,6 +5,10 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Arabic with Darija and Fusha (2026-12-04, after 0.1.3):** the language is Arabic; Darija and Fusha each describe
+  themselves in `[varieties.<name>]` (name, spelling, standard, loans, examples) and get their own prompts. The
+  learner's config migrated (old copy in `config/panko.toml.bak`); `[anki] note_types` keeps the add-on's note types
+  named "Moroccan Darija". Not yet released: the installed 0.1.3 still reads the old way.
 - **Several languages in one Panko (2026-12-04):** a variety can be a language of its own (`[varieties.<name>]`,
   added from setup or `panko init --add spanish`): its own reading instructions, references, speech-to-text language,
   voices and deck. Not yet tried with a real Spanish source in the learner's own Panko.

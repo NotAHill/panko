@@ -2054,12 +2054,12 @@ VIEWS.setup = async (el, r) => {
         A variety of one you have (Fusha beside Darija) is a name in <code>varieties</code> in the config.</p>
       <details class="mt" id="add-lang"><summary>add a language</summary>
         <div class="form mt-s">
-          <label class="f"><span>language</span><input id="al-lang" list="al-presets" placeholder="Spanish"><datalist id="al-presets">${d.presets.map(p => html`<option value="${p.language}">`)}</datalist></label>
+          <label class="f"><span>language</span><input id="al-lang" list="al-presets" placeholder="Spanish"><datalist id="al-presets">${d.presets.map(p => html`<option value="${p.title}">`)}</datalist></label>
           <label class="f"><span>script <span class="faint">for a language without a preset</span></span><input id="al-script" placeholder="Latin, Cyrillic, Devanagari…"></label>
           <label class="f"><span>variety name <span class="faint">optional</span></span><input id="al-variety" placeholder="from the language"></label>
         </div>
         <div class="acts mt-s"><button class="pri" data-a="add-lang">add it</button><span id="al-out" class="dim"></span></div>
-        <p class="faint mt-s">Its cards go to a deck of their own beside your others. A preset (${d.presets.map(p => p.language).join(', ')}) fills in how the language is read; for others, fill in its section in the config afterwards. Then download its references below.</p></details>
+        <p class="faint mt-s">Its cards go to a deck of their own beside your others. A preset (${d.presets.map(p => p.title).join(', ')}) fills in how the language is read; for others, fill in its section in the config afterwards. Then download its references below.</p></details>
       <div class="acts mt"><button data-a="again">start again with a different language</button></div></section>
     <section class="box"><div class="t">what's ready</div>${ready.rows.map(r => html`<div class="check-row"><span class="${r.ok ? 'ok' : 'faint'}">${r.ok ? '✔' : '○'}</span><span>${r.what}</span><span class="dim">${ticks(tilde(r.detail))}</span></div>`)}</section>
     <section class="box"><div class="t">reference data</div>
@@ -2156,7 +2156,7 @@ VIEWS.setup = async (el, r) => {
     again: async () => {
       const n = Object.values(S.ov?.counts || {}).reduce((a, c) => a + (c.candidate || 0) + (c.active || 0) + (c.retired || 0), 0);
       if (await confirmIt('start again with a different language?', html`<p>Panko writes a new config and keeps the old one next to it as <code>panko.toml.bak</code>.</p>
-        ${n ? html`<p class="warn">Your cards stay in this folder and keep their old language. For a second language, a new Panko folder is usually better.</p>` : ''}`, 'Start again')) go('#/setup?again=1');
+        ${n ? html`<p class="warn">Your cards stay in this folder and keep their old language. To learn another language beside this one, use “add a language” under your languages instead.</p>` : ''}`, 'Start again')) go('#/setup?again=1');
     },
   });
   $$('form.key-f', el).forEach(f => f.onsubmit = async ev => {
@@ -2180,7 +2180,7 @@ function setupWizard(el, d) {
       <p class="muted-p">Panko turns what you learn from into checked Anki cards.
       Pick your language to start from its preset, or type any other language.</p></section>
     <section class="box"><div class="t">your language</div>
-      <div class="acts">${d.presets.map(p => html`<button data-a="preset" data-slug="${p.slug}">${p.language}</button>`)}<button data-a="preset" data-slug="">another language</button></div>
+      <div class="acts">${d.presets.map(p => html`<button data-a="preset" data-slug="${p.slug}">${p.title}</button>`)}<button data-a="preset" data-slug="">another language</button></div>
       <form id="wiz" class="form mt" autocomplete="off">
         <label class="f"><span>language you're learning</span><input name="language" placeholder="Spanish, Japanese, Moroccan Darija…" required></label>
         <label class="f"><span>glosses in</span><input name="gloss_language" value="${df.gloss_language}"></label>
@@ -2196,12 +2196,14 @@ function setupWizard(el, d) {
   const answers = () => {
     const f = $('#wiz').elements, a = {};
     for (const k of ['language', 'gloss_language', 'script', 'translit', 'wiktionary', 'deck_root', 'profile']) a[k] = f[k].value.trim();
+    const on = $('[data-a=preset].on', el)?.dataset.slug;
+    if (on) a.preset = on;                     // the preset picked: Moroccan Darija is Arabic with Darija described
     if (!a.translit) delete a.translit; else if (a.translit.toLowerCase() === "none") a.translit = "";   // empty: the usual one
     a.varieties = f.varieties.value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
     return a;
   };
   const lit = slug => $$('[data-a=preset]', el).forEach(b => b.classList.toggle('on', b.dataset.slug === slug));
-  $('#wiz').elements.language.oninput = e => lit(d.presets.find(p => p.language.toLowerCase() === e.target.value.trim().toLowerCase())?.slug ?? null);
+  $('#wiz').elements.language.oninput = e => { const t = e.target.value.trim().toLowerCase(); lit(d.presets.find(p => p.title.toLowerCase() === t || p.language.toLowerCase() === t)?.slug ?? null); };
   const need = () => { const f = $('#wiz').elements.language; if (f.value.trim()) return true; f.focus(); put($('#wiz-out'), html`<p class="warn mt">Type the language you're learning first, or pick one above.</p>`); return false; };
   actions(el, {
     preset: b => {

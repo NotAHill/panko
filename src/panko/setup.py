@@ -41,12 +41,15 @@ def preset(language: str) -> dict:
 
 
 def defaults(language: str) -> dict:
-    """What init offers for each question once the language is known."""
+    """What init offers for each question once the language (or a preset's slug) is known."""
     language = language or DEFAULTS["language"]
+    given = language
     pre = preset(language)
-    language = pre.get("answers", {}).get("language", language)     # "spanish" → "Spanish"
+    language = pre.get("answers", {}).get("language", language)     # "spanish" → "Spanish", "moroccan-darija" → "Arabic"
     d = {**DEFAULTS, "language": language, "wiktionary": language, "varieties": [_slug(language) or "main"],
          **pre.get("answers", {})}
+    d["title"] = d.get("title") or language           # what setup's button says ("Moroccan Darija")
+    d["preset"] = _slug(given) if pre else ""          # the preset's slug, so a later render finds it again
     if pre:
         d["script"] = pre.get("learner", {}).get("script", "")
         d["translit"] = pre.get("learner", {}).get("translit", {}).get("main", d["translit"])
@@ -88,13 +91,27 @@ EXAMPLE_HINTS = """# verb = 'the dictionary form, e.g. the infinitive: comprar "
 # everyday_word = "The everyday word is …\""""
 
 
+def variety_tables(pre: dict, vs: list[str]) -> str:
+    """`[varieties.<name>]` for each chosen variety the preset describes (Darija and Fusha of Arabic): laid over
+    [learner] for that variety, so each gets its own prompt wording."""
+    from panko.config import dump_toml
+    own = {v: pre.get("varieties", {})[v] for v in vs if v in pre.get("varieties", {})}
+    if not own:
+        return ""
+    return ("# ---- Each variety's own description (its keys replace [learner]'s for it; give one `language` to make it a\n"
+            "# language of its own) ----" + "".join(dump_toml({v: t}, "varieties") for v, t in own.items()))
+
+
 def render(answers: dict) -> str:
     """config/panko.toml text from the learner's answers and the preset for their language, if Panko has one."""
     given = {k: v for k, v in answers.items() if v not in (None, "", [])}
-    a = {**defaults(given.get("language", "")), **{k: v for k, v in given.items() if k != "language"}}
+    key = given.get("preset") or given.get("language", "")       # a preset picked on setup's buttons, or the name
+    a = {**defaults(key), **{k: v for k, v in given.items() if k not in ("language", "preset")}}
+    if given.get("preset") and given.get("language"):
+        a["language"] = given["language"]
     if "translit" in answers and answers["translit"] == "":
         a["translit"] = ""                       # an explicit "none"
-    pre = preset(a["language"])
+    pre = preset(a["preset"]) if a.get("preset") else {}
     L, audio = pre.get("learner", {}), pre.get("audio", {})
     tr = L.get("translit", {})
     vs = [v.strip().lower() for v in a["varieties"] if v.strip()]
@@ -117,6 +134,8 @@ def render(answers: dict) -> str:
         "translit_alt": _q(tr.get("alt", "scholarly transliteration") if a["translit"] else ""),
         "none_for": _q([v for v in tr.get("none_for", []) if v in vs] or ([] if a["translit"] else vs)),
         "evidence": evidence_block(pre.get("evidence", {}).get("corpora", []), a["wiktionary"]),
+        "note_types": _q(a.get("title") or a["language"]),
+        "variety_tables": variety_tables(pre, vs),
     }
     text = TEMPLATE.read_text(encoding="utf-8")
     for k, v in vals.items():
@@ -283,8 +302,10 @@ def language_block(language: str, variety: str = "", script: str = "") -> tuple[
     references as [[evidence.corpora]] entries that name the variety."""
     d, pre = defaults(language), preset(language)
     name = d["language"]
-    v = _slug(variety or name).replace("-", "_") or "main"
-    L, tr = pre.get("learner", {}), pre.get("learner", {}).get("translit", {})
+    v = _slug(variety or (d["varieties"][0] if pre and d.get("varieties") else name)).replace("-", "_") or "main"
+    desc = pre.get("varieties", {}).get(v, {})      # the preset's own description of this variety (Darija of Arabic)
+    L = {**pre.get("learner", {}), **desc}
+    tr = L.get("translit", {})
     script = script or L.get("script", "")
     if not script:
         raise ValueError(f"Panko has no preset for {name}: say which script it's written in (Latin, Cyrillic, "

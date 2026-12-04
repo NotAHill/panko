@@ -33,9 +33,11 @@ MEDIA_REF = re.compile(r'\[sound:([^\]]+)\]|src="([^"]+)"')
 
 
 def model_names() -> dict[str, str]:
-    """This Panko's own note types, named after what it teaches: {"word": …, "phrase": …}."""
+    """This Panko's own note types, named after what it teaches: {"word": …, "phrase": …}. `[anki] note_types`
+    fixes the name, so renaming the language never makes Anki new note types (that would force a full sync)."""
     from panko.config import settings
-    lang = str(settings().get("learner", {}).get("language") or "").strip() or "Panko"
+    s = settings()
+    lang = str(s.get("anki", {}).get("note_types") or s.get("learner", {}).get("language") or "").strip() or "Panko"
     return {"word": f"Panko • Word ({lang})", "phrase": f"Panko • Phrase ({lang})"}
 
 

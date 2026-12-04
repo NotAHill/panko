@@ -34,7 +34,7 @@ def test_adding_a_language_keeps_the_config_and_its_comments(both, monkeypatch):
                    "references": ["Wiktionary, Spanish entries"], "preset": True}
     assert cfg["learner"]["varieties"] == ["darija", "fusha", "spanish"]
     assert "# what the cards teach" in path.read_text() and path.with_suffix(".toml.bak").exists()
-    assert config.languages() == {"Moroccan Darija": ["darija", "fusha"], "Spanish": ["spanish"]}
+    assert config.languages() == {"Arabic": ["darija", "fusha"], "Spanish": ["spanish"]}
     assert config.same_language("fusha") == ["darija", "fusha"] and config.same_language("spanish") == ["spanish"]
     assert config.deck("spanish") == "Panko::Spanish"
     with pytest.raises(ValueError, match="already learns Spanish"):
@@ -47,7 +47,9 @@ def test_adding_a_language_keeps_the_config_and_its_comments(both, monkeypatch):
 
 def test_each_language_is_read_with_its_own_settings(both):
     sp, da = config.learner("spanish"), config.learner("darija")
-    assert sp["language"] == "Spanish" and da["language"] == "Moroccan Darija" and config.learner("fusha") == da
+    assert sp["language"] == "Spanish" and da["language"] == config.learner("fusha")["language"] == "Arabic"
+    assert config.called("darija") == "Moroccan Darija" and config.called("fusha").startswith("Fusha")
+    assert da["standard"] == "Fusha" and config.learner("fusha")["standard"] == ""      # each describes itself
     assert sp["mainstream"] == "" and sp["regions"][0] == "pan-Hispanic"          # nothing leaks from Darija
     assert sp["gloss_language"] == da["gloss_language"]                           # the learner's own choices stay
     assert lang.label("spanish") == "Latin script" and lang.label("darija") == "Arabic script"
@@ -64,9 +66,10 @@ def test_prompts_are_written_for_the_sources_language(both):
     assert "Arabizi" in ar and "Spanish entries" not in prompts.context()["sources"]
     assert "Spanish entries" in prompts.context("spanish")["sources"]
     assert "Moroccan Arabic entries" not in prompts.context("spanish")["sources"]
-    assert prompts.context("fusha")["language"] == "Moroccan Darija"              # a variety of the main language
-    groups = prompts.by_variety([{"variety": "darija"}, {"variety": "spanish"}, {"variety": "fusha"}], 10)
-    assert [(v, len(g)) for v, g in groups] == [(None, 2), ("spanish", 1)]
+    assert prompts.context("darija")["language"] == "Moroccan Darija" == prompts.context()["language"]
+    assert prompts.context("fusha")["language"] == "Fusha (Modern Standard and Quranic Arabic)"
+    groups = prompts.by_variety([{"variety": "darija"}, {"variety": "spanish"}, {"variety": "fusha"}, {}], 10)
+    assert [(v, len(g)) for v, g in groups] == [("darija", 2), ("spanish", 1), ("fusha", 1)]   # none = the main one
 
 
 def test_references_belong_to_their_language(both):
@@ -112,3 +115,27 @@ def test_a_deck_finds_its_word_in_its_own_languages_script(both):
     assert generic("y", es, "spanish")["ar"] == "la casa"
     errs = work.validate({"items": [{"kind": "word", "ar": "casa", "tl": "", "gloss": "house", "pos": "noun"}]})
     assert errs and "Arabic script" in errs[0]                         # no variety: the main one, never "any script"
+
+
+def test_darija_and_fusha_are_varieties_of_arabic_each_described(both):
+    """The Darija preset: the language is Arabic; Darija and Fusha each get reading and checking instructions of
+    their own, and the note types keep the name they had, so Anki never makes new ones."""
+    from panko.anki import remote
+    darija, fusha = prompts.render("deck", "darija"), prompts.render("deck", "fusha")
+    assert "Not Moroccan Darija: Fusha-only words" in darija and "Fusha-only" not in fusha
+    assert "no harakat" in prompts.render("extract", "darija") and "with harakat" in prompts.render("extract", "fusha")
+    assert "شرى" in darija and "اِشْتَرَى" in fusha                                      # each its own examples
+    assert remote.model_names()["word"] == "Panko • Word (Moroccan Darija)"
+    assert config.known_names().keys() >= {"arabic", "moroccan darija", "spanish"}
+
+
+def test_setup_keeps_the_preset_it_was_given(tmp_path):
+    """Setup's button says "Moroccan Darija" and sends its slug; the config says Arabic with both varieties described."""
+    d = setup.defaults("moroccan-darija")
+    assert (d["title"], d["language"], d["preset"]) == ("Moroccan Darija", "Arabic", "moroccan-darija")
+    for answers in ({"preset": "moroccan-darija", "language": "Arabic", "varieties": ["darija", "fusha"]},
+                    {"language": "Moroccan Darija", "varieties": ["darija", "fusha"]}):
+        cfg = tomllib.loads(setup.render(answers))
+        assert cfg["learner"]["language"] == "Arabic" and set(cfg["varieties"]) == {"darija", "fusha"}
+        assert cfg["anki"]["note_types"] == "Moroccan Darija" and cfg["varieties"]["darija"]["name"] == "Moroccan Darija"
+    assert "varieties" not in tomllib.loads(setup.render({"language": "Arabic"}))     # no preset: neutral

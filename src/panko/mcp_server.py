@@ -147,8 +147,8 @@ def panko_page(source: str, unit: str) -> list:
 def panko_prompt(name: str, variety: str = "") -> dict:
     """A Panko prompt with the learner's settings filled in, and its answer schema. Names: extract, check,
     pictures-plan, pictures-pick, examples, deck. In chat, read extract, check and pictures-plan once per session.
-    `variety`: for a source or cards in another language of this Panko (`panko_page` says so), that language's
-    prompt."""
+    `variety`: for a source or cards of another variety or language than the main one (`panko_page` says so),
+    that variety's prompt; without one, the main variety's."""
     if name not in prompts.PROMPTS:
         raise ValueError(f"no prompt {name!r}; choose from {', '.join(prompts.PROMPTS)}")
     from panko.config import learner

@@ -1,30 +1,49 @@
-# Preset for `panko init`: Moroccan Darija (written in Arabic script), optionally with Fusha.
+# Preset for `panko init`: Arabic as Moroccans speak it, Darija (written in Arabic script), optionally with Fusha.
+# The language is Arabic; each variety describes itself in [varieties.<name>] (laid over [learner] for that variety).
 [answers]                       # the defaults init offers
-language = "Moroccan Darija"
+title = "Moroccan Darija"       # the preset's name on setup's buttons, and in the names of this Panko's note types
+language = "Arabic"
 varieties = ["darija"]
 wiktionary = "Moroccan Arabic"
 
 [learner]
 script = "Arabic"
-spelling = "no harakat (vowel marks) or shadda unless the variety is Fusha or the source writes them"
-standard = "Fusha"
-loans = "French, Spanish, Amazigh"
 mainstream = "Casablanca/Rabat"
 regions = ["pan-Moroccan", "north (Tangier, Tetouan, Jbala, Chefchaouen)", "Fes-Meknes", "Rabat-Casablanca",
            "Marrakech", "east (Oujda, Berkane)", "south (Souss, Agadir)", "Saharan/Hassaniya", "rural/aroubi"]
-
-[learner.examples]
-verb = 'Darija: past 3rd-person masculine singular, شرى "to buy"'
-fixed_preposition = 'تخلص من "to get rid of", حكم على "to sentence"'
-present = "Darija with ka-: كنشري"
-learner_note = "Mainly northern (Tangier, Tetouan); elsewhere شرجم sherjem."
-everyday_word = "The everyday word is ساروت sarut."
 
 [learner.translit]
 main = "Arabizi"
 main_rules = "3/7/9 for ع/ح/ق, kh, gh, ch, `e` for schwa, doubled consonants (chno, wach, n9der, l-bit)"
 alt = "scholarly transliteration (ʿ ḥ q x ġ š ž ə ā ī ū ṭ ṣ ḍ ẓ)"
 none_for = ["fusha"]
+
+[varieties.darija]
+name = "Moroccan Darija"
+spelling = "no harakat (vowel marks) or shadda unless the source writes them"
+standard = "Fusha"
+loans = "French, Spanish, Amazigh"
+
+[varieties.darija.examples]
+verb = 'Darija: past 3rd-person masculine singular, شرى "to buy"'
+fixed_preposition = 'تخلص من "to get rid of", حكم على "to sentence"'
+present = "Darija with ka-: كنشري"
+learner_note = "Mainly northern (Tangier, Tetouan); elsewhere شرجم sherjem."
+everyday_word = "The everyday word is ساروت sarut."
+
+[varieties.fusha]
+name = "Fusha (Modern Standard and Quranic Arabic)"
+spelling = "with harakat (vowel marks) and shadda, as a dictionary writes the word"
+standard = ""
+loans = ""
+mainstream = ""
+
+[varieties.fusha.examples]
+verb = 'Fusha: past 3rd-person masculine singular, اِشْتَرَى "to buy"'
+fixed_preposition = 'تَخَلَّصَ مِنْ "to get rid of", حَكَمَ عَلَى "to sentence"'
+present = "أَشْتَرِي"
+learner_note = "Classical and Quranic; in modern writing the usual word is …"
+everyday_word = "The usual word is مِفْتَاح."
 
 [stt]
 language = "ara"                # forced: auto-detect can take Darija for English

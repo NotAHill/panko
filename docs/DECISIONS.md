@@ -780,3 +780,19 @@ Latin-script language is added. Setup's "add a language" and `panko init --add L
 language's preset (or a neutral one, given its script) and add the variety to `[learner] varieties`, keeping the
 file's comments and a .bak. The strongest reason was hosted Panko: each account has one folder, so a second
 language had no home there. Nothing about cards or note types changes, so no full sync.
+
+## Arabic is the language; Darija and Fusha describe themselves (2026-12-04)
+The Darija preset used to say the language was "Moroccan Darija", with Fusha a variety of it. The learner's question
+was the right one: what they learn is Arabic, and Darija and Fusha are its varieties. The name wasn't only a label:
+it is what the reading and checking instructions judge against ("is this genuine Moroccan Darija?", "drop
+Fusha-only words speakers don't use"). So the language is now Arabic and each variety describes itself in its
+`[varieties.<name>]` table without a `language` key (one with a `language` is a language of its own): `name` ("Moroccan
+Darija", "Fusha (Modern Standard and Quranic Arabic)"), spelling, standard, loans, examples. Any variety with a table
+gets prompts of its own (`prompts.language_key`), and no variety means the main (first) one, so a Darija source is
+still judged as Darija and a Fusha one as Fusha, never as "Arabic" in general. What the prompts call a variety is
+`config.called(variety)`. Kept as they were: one script and matching key, the shared romanisation (Fusha cards show
+none), the references (they speak for both), regions, voices (chosen by the variety's name).
+The Anki add-on names a Panko's note types after its language, and renaming them would make Anki new note types:
+`[anki] note_types` now fixes that name (setup writes it; the learner's config says "Moroccan Darija", the name it
+always had). Library decks match on the language or a variety's own name, so the Peace Corps deck, labelled Moroccan
+Darija, still fits; packs made now carry both. Setup's button still says "Moroccan Darija" and sends the preset's slug.

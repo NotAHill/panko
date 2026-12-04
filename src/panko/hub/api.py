@@ -210,7 +210,7 @@ def _presets() -> list[dict]:
     out = []
     for slug in setup.presets():
         d = setup.defaults(slug)
-        out.append({"slug": slug, "language": d["language"], "script": d["script"], "varieties": d["varieties"],
+        out.append({"slug": slug, "title": d["title"], "language": d["language"], "script": d["script"], "varieties": d["varieties"],
                     "translit": d["translit"], "wiktionary": d["wiktionary"]})
     return out
 

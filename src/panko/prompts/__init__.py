@@ -2,9 +2,9 @@
 
 A prompt is a Markdown file in this folder. `{{name}}` is replaced by a value; `{{#name}}…{{/name}}` is kept only
 when the value is truthy; `{{> part}}` includes `_part.md`. Values come from `[learner]` and `[evidence]` in
-config/panko.toml (see `context()`), plus anything the caller passes for the whole run. A variety that is a language
-of its own (`[varieties.<name>]`) gets its own values: pass `variety=` to `render` and `ask`, and keep one variety per
-request (`by_variety`). Everything that changes
+config/panko.toml (see `context()`), plus anything the caller passes for the whole run. A variety with its own
+`[varieties.<name>]` table (a language of its own, or a variety that describes itself) gets its own values: pass
+`variety=` to `render` and `ask`, and keep one variety per request (`by_variety`). Everything that changes
 per item goes in the request itself, not here, so the rendered prompt is identical across a run and is cached.
 """
 from __future__ import annotations
@@ -29,6 +29,7 @@ def context(variety: str | None = None) -> dict:
     fall back to neutral wording."""
     from panko import config
     from panko.evidence import applies
+    variety = language_key(variety)       # none: the main variety's, when it describes itself
     s = config.settings()
     L, ev = config.learner(variety), s.get("evidence", {})
     tr, pics, ex = L.get("translit", {}), L.get("pictures", {}), L.get("examples", {})
@@ -36,7 +37,7 @@ def context(variety: str | None = None) -> dict:
     corpora = [c for c in ev.get("corpora", []) if applies(c, mine)]
     dicts = [d for d in ev.get("dictionaries", []) if applies(d, mine)]
     return {
-        "language": L.get("language", "the target language"),
+        "language": config.called(variety) or "the target language",
         "script": lang.label(variety if mine else None),
         "rtl": lang.is_rtl(variety if mine else None),
         "spelling": L.get("spelling", ""),
@@ -106,10 +107,12 @@ def ask(name: str, id: str, parts: list, run: dict | None = None, variety: str |
 
 
 def language_key(variety: str | None) -> str | None:
-    """The variety whose language a prompt is written for: itself if it's a language of its own, else None (the
-    main language), so the main language's varieties share one cached prompt."""
-    from panko.config import own_language
-    return variety if variety and own_language(variety) else None
+    """The variety a prompt is written for: itself when it has a `[varieties.<name>]` table (a language of its own,
+    or a variety that describes itself, like Darija and Fusha of Arabic), else None, so varieties without one
+    share the main language's cached prompt. No variety means the main (first) one."""
+    from panko.config import own
+    variety = variety or lang.default_variety()
+    return variety if own(variety) else None
 
 
 def by_variety(items: list, size: int, variety=lambda x: x.get("variety")) -> list[tuple[str | None, list]]:

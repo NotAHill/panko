@@ -132,11 +132,13 @@ def _slug(pack_id: str) -> None:
 
 def _meta(pack_id: str, version: int, title: str, description: str, cards: list[dict], pics: dict, sounds: dict) -> dict:
     from panko import lang
-    from panko.config import language_of, settings
+    from panko.config import called, language_of, settings
     L = settings().get("learner", {})
     vs = sorted({c["variety"] for c in cards})
+    name = called(vs[0]) if vs else ""
     return {"format": FORMAT, "id": pack_id, "version": version, "title": title, "description": description,
             "language": language_of(vs[0]) if vs else L.get("language", ""), "varieties": vs,
+            **({"name": name} if name and name != language_of(vs[0]) else {}),     # "Moroccan Darija" of Arabic
             "romanised": lang.romanised(vs[0] if len(vs) == 1 else None), "panko": _panko_version(), "licence": text_licence(), "created": _now(),
             "counts": {"words": sum(c["kind"] == "word" for c in cards),
                        "phrases": sum(c["kind"] == "phrase" for c in cards),
@@ -500,18 +502,23 @@ def have() -> dict[str, int]:
     return {s["pack"]: s.get("version", 1) for s in work.sources().values() if s.get("type") == "pack" and s.get("pack")}
 
 
+def _names(d: dict) -> set[str]:
+    """What a deck says it's for, lowercased: its language and, for a variety that names itself, that name."""
+    return {str(x).strip().lower() for x in (d.get("language"), d.get("name")) if str(x or "").strip()}
+
+
 def decks(src: str | None = None) -> list[dict]:
     """The library's decks, each with whether it fits this Panko (its language, a variety you learn), the version you
     have and whether a newer one is out."""
-    from panko.config import languages, settings
+    from panko.config import known_names, settings
     L = settings().get("learner", {})
-    mine = {x.strip().lower() for x in languages() if x.strip()}
+    mine = set(known_names())
     vs, got = set(L.get("varieties", [])), have()
     out = []
     for d in load_index(src)["decks"]:
         if not isinstance(d, dict) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,47}", str(d.get("id", ""))):
             continue                                  # an entry that isn't a deck is ignored, never trusted
-        lang_ok = not mine or (d.get("language") or "").strip().lower() in mine
+        lang_ok = not mine or bool(_names(d) & mine)
         why = ("" if lang_ok and (not vs or vs & set(d.get("varieties", []))) else
                f"for {d.get('language')}: add it as a language in setup to take it" if not lang_ok else
                f"for {', '.join(d.get('varieties', []))}: add it to [learner] varieties to take it")
@@ -609,11 +616,11 @@ def import_pack(path: Path | str, *, store: Store | None = None, activate: bool 
     path = Path(path)
     store = store or Store()
     meta, cards = read(path)
-    from panko.config import languages
+    from panko.config import known_names
     L = settings().get("learner", {})
-    mine = {x.strip().lower(): x for x in languages() if x.strip()}
-    theirs = (meta.get("language") or "").strip().lower()
-    if mine and theirs and theirs not in mine:
+    mine = known_names()
+    theirs = _names(meta)
+    if mine and theirs and not theirs & set(mine):
         raise ValueError(f"this pack is for {meta['language']}, and this Panko is set up for "
                          f"{' and '.join(mine.values())}: add {meta['language']} as a language in setup first")
     have = set(L.get("varieties", []))

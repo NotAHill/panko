@@ -9,9 +9,10 @@ mode, so take the same care an API run would.
 2. Read these prompts once (they hold the item format, the checking rules and the picture rules; follow them
    exactly): `panko_prompt("extract")`, `panko_prompt("check")`, `panko_prompt("pictures-plan")`.
 
-A source can be in another language than {{language}}: `panko_page` then says so in `about`, with its `variety`.
-Before its first unit read its own prompts, `panko_prompt("extract", variety)` and the rest the same way, and give
-that `variety` to every item and to `panko_evidence`.
+The prompts above are for the main variety. A source can teach another variety or another language of this Panko:
+`panko_page` then says so in `about`, with its `variety`. Before its first unit read that variety's own prompts,
+`panko_prompt("extract", variety)` and the rest the same way (a variety may be described differently, or be a language
+of its own), and give that `variety` to every item and to `panko_evidence`.
 
 ## Each unit (a page, a photo or a stretch of transcript)
 1. `panko_next_work(source)` gives the next units to do. Work in batches of a few; you can stop at any point and pick
@@ -73,7 +74,7 @@ check as for pages. At ingest, each item the recording says gets a clip of the r
    the hub's pictures page (paid, their image key).
 
 ## Gloss clashes and examples
-Cards and groups here carry their `variety`: for one in another language of this Panko, follow that language's
+Cards and groups here carry their `variety`: for one of another variety than the main one, follow that variety's
 prompt (`panko_prompt(name, variety)`); pictures work the same way.
 - `panko_clashes()` lists production cards whose glosses would be ambiguous. Decide as `panko_prompt("clashes")`
   says and send the changes with `panko_clashes_apply`.

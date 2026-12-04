@@ -284,11 +284,28 @@ def language_of(variety: str | None = None) -> str:
     return str(learner(variety).get("language") or "")
 
 
+def called(variety: str | None = None) -> str:
+    """What the prompts call what a variety's cards teach: its own `name` ("Moroccan Darija", for a variety of
+    Arabic that describes itself), else its language."""
+    return str(own(variety).get("name") or language_of(variety))
+
+
 def languages() -> dict[str, list[str]]:
     """{language: [its varieties]} in the order of `[learner] varieties`."""
     out: dict[str, list[str]] = {}
     for v in learner().get("varieties", []):
         out.setdefault(language_of(v), []).append(v)
+    return out
+
+
+def known_names() -> dict[str, str]:
+    """Every name what this Panko learns goes by, lowercased → as written: its languages and its varieties' own names
+    ("arabic", "moroccan darija"), so a deck labelled either way is recognised."""
+    out: dict[str, str] = {}
+    for lang_, vs in languages().items():
+        for x in [lang_, *(called(v) for v in vs)]:
+            if x.strip():
+                out.setdefault(x.strip().lower(), x)
     return out
 
 
