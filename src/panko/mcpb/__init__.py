@@ -26,7 +26,7 @@ main(["mcp"])
 
 def _version() -> str:
     from panko import version
-    return version() or "0.1.1"
+    return version() or "0.1.2"
 
 
 def _tools() -> list[dict]:
