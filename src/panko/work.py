@@ -178,7 +178,9 @@ def _save_transcript(sid: str, s: dict, outs: list[dict], engine: str) -> None:
             if len(outs) == 1 and s.get("speakers") and re.fullmatch(r"speaker_\d+", spk or ""):
                 i = int(spk.split("_")[1])
                 spk = s["speakers"][i] if i < len(s["speakers"]) else spk
-            text = "".join(c for c in w["text"] if c not in BIDI)     # speech-to-text's direction marks: noise
+            text = "".join(c for c in w["text"] if c not in BIDI).strip()    # speech-to-text's direction marks: noise
+            if not text:        # and empty "words" (hundreds in one stretch of the first lesson)
+                continue
             words.append({"text": text, "start": w["start"], "end": w.get("end", w["start"]), "speaker": spk or "",
                           "track": t})
         dur = max(dur, out.get("audio_duration_secs") or 0)
