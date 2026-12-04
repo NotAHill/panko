@@ -1,6 +1,6 @@
 [project]
 name = "pankohub"            # on PyPI ("panko" there is another project); the command and the module are `panko`
-version = "0.1.3"
+version = "0.1.4"
 description = "Turns language-learning material (textbooks, teacher sheets, transcripts) into checked Anki cards with pictures, examples and audio."
 readme = "README.md"
 license = "AGPL-3.0-or-later"

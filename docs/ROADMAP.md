@@ -8,7 +8,7 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 - **Arabic with Darija and Fusha (2026-12-04, after 0.1.3):** the language is Arabic; Darija and Fusha each describe
   themselves in `[varieties.<name>]` (name, spelling, standard, loans, examples) and get their own prompts. The
   learner's config migrated (old copy in `config/panko.toml.bak`); `[anki] note_types` keeps the add-on's note types
-  named "Moroccan Darija". Not yet released: the installed 0.1.3 still reads the old way.
+  named "Moroccan Darija". Released as 0.1.4.
 - **Several languages in one Panko (2026-12-04):** a variety can be a language of its own (`[varieties.<name>]`,
   added from setup or `panko init --add spanish`): its own reading instructions, references, speech-to-text language,
   voices and deck. Not yet tried with a real Spanish source in the learner's own Panko.
@@ -235,7 +235,7 @@ Update the **Now** section at the end of every work session: it's what a fresh s
   opens while the hub isn't running. Tested with the add-on's own network code against a real local hub into a
   scratch collection. On PyPI as `pankohub` (`panko` there is another project; the command stays `panko`): 0.1.0
   published 2026-11-27 from the `v0.1.0` tag and installed from PyPI in a throwaway home; 0.1.1 published
-  2026-12-03; 0.1.2 (lesson recording) 2026-12-04; 0.1.3 (languages of their own, help page) 2026-12-04. Windows: see the CI
+  2026-12-03; 0.1.2 (lesson recording) 2026-12-04; 0.1.3 (languages of their own, help page) 2026-12-04; 0.1.4 (Arabic with Darija and Fusha described) 2026-12-04. Windows: see the CI
   install check below.
 - **Deploys survive a dropped connection (2026-11-27).** `deploy/update.sh` runs detached on the server with a lock
   and a log, and checks the new container answers. `.github/workflows/publish.yml` publishes `pankohub` to PyPI on a
@@ -305,7 +305,7 @@ S10 has numbered tracks of its own: one per later step, and D for running it on 
 |---|---|---|
 | **L** (S10 step 2): the deck library, `docs/SPEC-library.md` | L1 Panko packs (`panko pack build`, `panko library import`) · L2 `panko publish` · L3 the library repo, `panko library list` / `get`, the hub's library page · L4 updates (a deck's v2 over v1, your edits kept) | L1–L3 built 2026-11-26, library live; L4 waits for a deck's v2 |
 | **H** (S10 step 3): the hosted Panko, `docs/SPEC-hosted.md` | H1 hosted mode inside Panko · H2 the front door and the server · H3 the Anki add-on · H4 chat mode remotely (MCP over HTTP, OAuth) · H5 polish (jobs survive a restart, quota warnings, invite emails, monitoring) | H1–H4 deployed; H5: restarts, monitoring and quota warnings done, invite emails to do |
-| **D** (after H5): Panko on your own computer, for those who don't want an account | D1 a package: `uv tool install pankohub`, then `panko hub` · D2 an install page, linked from the sign-in page ("or run it on your own computer") · D3 the Panko sync add-on tried end to end against a local Panko (one add-on for both) · D4 chat mode as a one-click Claude Desktop extension · D5 a signed double-click app, only if people ask | D1–D4 built, `pankohub` 0.1.3 on PyPI; D5 only if asked |
+| **D** (after H5): Panko on your own computer, for those who don't want an account | D1 a package: `uv tool install pankohub`, then `panko hub` · D2 an install page, linked from the sign-in page ("or run it on your own computer") · D3 the Panko sync add-on tried end to end against a local Panko (one add-on for both) · D4 chat mode as a one-click Claude Desktop extension · D5 a signed double-click app, only if people ask | D1–D4 built, `pankohub` 0.1.4 on PyPI; D5 only if asked |
 
 Order (your call, 2026-11-23; product first from 2026-11-25): Phase 4 (lessons and recordings, built), Phase 5
 (verification, built), S9 (any language, built), S10. Card migration (Peace Corps pictures and sync, the Fusha round of Phase 6) waits until
