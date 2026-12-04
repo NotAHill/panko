@@ -8,8 +8,9 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 - **Recording lessons (2026-12-03):** `panko record` / the hub's "● record a lesson" (sources page) saves the call's
   sound and your microphone as two aligned files in `data/recordings/` and adds them as a lesson source; next,
   `work transcribe`. Mac only (`uv sync --extra record`); macOS asks once for Microphone and Screen & System Audio
-  Recording for the app Panko runs in. The capture itself is tested by hand (the microphone half here); the call's
-  half waits for that permission and a real lesson.
+  Recording for the app Panko runs in. First real lesson recorded 2026-12-04 (42 min, both tracks whole, onto the
+  SSD) after hardening: 10-second fragments, display kept awake, gaps filled with silence, stops itself on a full
+  disk or after 4 hours. Next: transcribe it (try forced Arabic against auto-detect on a short cut first).
 - **Your Claude plan from the hub (2026-12-03):** a `claude-code` model provider runs API mode's steps through
   Claude Code on your own computer, on your Claude plan: no key, nothing spent (hub: setup → your Claude plan; or
   `chain = ["claude-code", …]`). Also `openai-compatible` for local or hosted open-weight models. Not on a server.

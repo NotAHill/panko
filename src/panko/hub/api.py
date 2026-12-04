@@ -505,7 +505,8 @@ def add_source(req: Req):
     return {"id": s["id"], "units": len(s["units"]), "type": s["type"]}
 
 
-_REC: dict = {}      # the lesson being recorded on this Mac: {"rec": Recorder, "when", "title"}
+_REC: dict = {}      # the lesson being recorded on this Mac: {"rec": Recorder, "when", "title"}; "done": the last one saved
+_REC_LOCK = threading.Lock()
 
 
 def _rec_state() -> dict:
@@ -514,7 +515,27 @@ def _rec_state() -> dict:
     why = "recording happens in your own Panko on your Mac, not on the server" if hosted() else record.missing()
     r = _REC.get("rec")
     return {"available": not why, "why": why, "recording": bool(r), "seconds": round(r.seconds) if r else 0,
-            "title": _REC.get("title", ""), "app": r.app if r else "", "mic": getattr(r, "mic_used", "") if r else ""}
+            "title": _REC.get("title", ""), "app": r.app if r else "", "mic": getattr(r, "mic_used", "") if r else "",
+            "done": _REC.get("done")}
+
+
+def _rec_finish() -> dict:
+    """Stop the recording, save both files and add them as a lesson source; once, whoever gets here first."""
+    from panko.media import record
+    with _REC_LOCK:
+        r = _REC.get("rec")
+        if not r:
+            raise ValueError("nothing is being recorded")
+        try:
+            out = r.stop()
+            s = record.add_as_source(out, _REC.get("when"), _REC.get("title", ""))
+        finally:            # it shows as recording until it's saved (or failed)
+            for k in ("rec", "when", "title"):
+                _REC.pop(k, None)
+        _REC["done"] = {"id": s["id"], "title": s["title"], "minutes": round(out["seconds"] / 60, 1),
+                        "silent": out["silent"], "ended": out.get("ended", ""), "gaps": out.get("gaps", {}),
+                        "call_stops": out.get("call_stops", [])}
+        return _REC["done"]
 
 
 @api("GET", "/record")
@@ -545,23 +566,23 @@ def record_start(req: Req):
     except record.RecordError as e:
         raise ValueError(str(e)) from e
     _REC.update(rec=r, when=when, title=str(req.body.get("title") or "").strip())
+    _REC.pop("done", None)
+
+    def watch():        # it stopped itself (disk nearly full, hours on): save it all the same
+        r.done.wait()
+        if r.ended and _REC.get("rec") is r:
+            try:
+                _rec_finish()
+            except ValueError:
+                pass
+    threading.Thread(target=watch, daemon=True).start()
     return _rec_state()
 
 
 @api("POST", "/record/stop")
 def record_stop(req: Req):
     """Stop, save both files and add them as a lesson source (next: transcribe it)."""
-    from panko.media import record
-    r = _REC.get("rec")
-    if not r:
-        raise ValueError("nothing is being recorded")
-    try:
-        out = r.stop()
-    finally:
-        when, title = _REC.get("when"), _REC.get("title", "")
-        _REC.clear()
-    s = record.add_as_source(out, when, title)
-    return {"id": s["id"], "title": s["title"], "minutes": round(out["seconds"] / 60, 1), "silent": out["silent"]}
+    return _rec_finish()
 
 
 @api("POST", "/sources/{sid}/estimate")

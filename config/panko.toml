@@ -101,6 +101,9 @@ model = ""                # set a model (and its price below) to use OpenAI inst
 [export]
 # dir = "~/Panko exports"         # where the hub saves .apkg packages to share (default: cache/exports here)
 
+[record]
+# dir = "/Volumes/external/recordings"   # where `panko record` and the hub's record box save lessons (default: data/recordings)
+
 [library]
 public_sources = ["Peace Corps textbook"]     # sentences from these sources may go in a published deck (the start of
                                               # the source's name); everything else that isn't written by Panko stays out

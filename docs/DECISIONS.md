@@ -12,6 +12,12 @@ input, so virtual inputs are skipped). Stopping adds the files as a lesson sourc
 separate, paid step. macOS asks the app Panko runs in for Microphone and Screen & System Audio Recording once.
 Mac only, not on a server; Windows and Linux can add their own capture behind the same `Recorder`. Recording a
 lesson needs the teacher's consent, and the hub says so.
+*Hardened after the first real run (2026-12-04):* a recording nobody stopped ran 20 hours on a full disk, lost the
+call's capture when the screen slept, and left both files unreadable. Now the files are written in 10-second
+fragments (a crash or a full disk keeps what's done), the display is kept awake while recording (`caffeinate`), a
+capture macOS stops is started again, and any audio that never came is put back as silence when the recording stops
+(the writer closes gaps up, which would put the two tracks out of line). It stops itself, saved, below 300 MB free or
+after 4 hours, and won't start with under 1 GB. `[record] dir` puts recordings on another disk.
 
 **2026-12-03 · Your Claude plan can do API mode's steps, through Claude Code on your own computer.** Chat mode
 spends nothing but means working from a Claude app; API mode works from the hub but needs paid credits. A third way

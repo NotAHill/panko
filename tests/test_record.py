@@ -1,5 +1,10 @@
 """Recording a lesson (media/record.py): the hub's start → stop → a lesson source with two tracks, the learner's never
 clipped. The Mac's capture itself is faked: it needs macOS permissions a test can't grant."""
+import shutil
+import subprocess
+import threading
+import time
+
 import pytest
 
 pytest.importorskip("starlette")
@@ -15,8 +20,9 @@ TOKEN = "test-token"
 
 
 class FakeRecorder:
-    def __init__(self, folder, app="", mic=""):
+    def __init__(self, folder, app="", mic="", max_minutes=240):
         self.folder, self.app, self.mic_used, self.seconds = folder, app, "Test Mic", 0.0
+        self.done, self.ended = threading.Event(), ""
 
     def start(self):
         self.folder.mkdir(parents=True)
@@ -25,8 +31,9 @@ class FakeRecorder:
     def stop(self):
         for name in ("call", "me"):
             (self.folder / f"{name}.m4a").write_bytes(b"audio")
+        self.done.set()
         return {"call": str(self.folder / "call.m4a"), "me": str(self.folder / "me.m4a"), "seconds": 754.0,
-                "silent": ["me"], "mic": self.mic_used}
+                "silent": ["me"], "mic": self.mic_used, "gaps": {}, "call_stops": [], "ended": self.ended}
 
 
 @pytest.fixture
@@ -48,7 +55,7 @@ def client(tmp_path, monkeypatch):
 
 def test_record_start_then_stop_adds_a_lesson(client):
     assert client.get("/api/record").json() == {"available": True, "why": "", "recording": False, "seconds": 0,
-                                                "title": "", "app": "", "mic": ""}
+                                                "title": "", "app": "", "mic": "", "done": None}
     st = client.post("/api/record/start", json={"title": "At the market", "app": "Chrome"}).json()
     assert st["recording"] and st["app"] == "Chrome" and st["mic"] == "Test Mic" and st["seconds"] == 12
     assert client.post("/api/record/start", json={}).status_code == 400        # one at a time
@@ -81,3 +88,32 @@ def test_not_on_the_server(client, monkeypatch):
     st = client.get("/api/record").json()
     assert not st["available"] and "your own Panko" in st["why"]
     assert client.post("/api/record/start", json={}).status_code == 403
+
+
+def test_a_recording_that_stops_itself_is_saved_and_added(client):
+    client.post("/api/record/start", json={"title": "Long one"})
+    r = api._REC["rec"]
+    r.ended = "the disk is almost full"
+    r.done.set()
+    for _ in range(100):
+        st = client.get("/api/record").json()
+        if not st["recording"]:
+            break
+        time.sleep(0.02)
+    assert not st["recording"] and st["done"]["ended"] == "the disk is almost full"
+    assert work.source(st["done"]["id"])["title"] == "Long one"
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_gaps_become_silence_so_the_tracks_stay_in_line(tmp_path):
+    f = tmp_path / "call.m4a"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-c:a", "aac",
+                    str(f)], check=True)
+    record.pad_gaps(f, [(1.0, 2.5), (3.0, 1.0)])      # 2.5 s missing after 1 s of file, 1 s more after 3 s
+    secs = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                 str(f)], capture_output=True, text=True).stdout)
+    assert 7.3 < secs < 7.7
+    quiet = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(f), "-af", "silencedetect=d=0.5",
+                            "-f", "null", "-"], capture_output=True, text=True).stderr
+    starts = [round(float(x.split("silence_start:")[1])) for x in quiet.splitlines() if "silence_start:" in x]
+    assert starts == [1, 6] or starts == [1, 5]       # 1 s of tone, 2.5 s quiet, 2 s of tone, 1 s quiet (5.5 s)

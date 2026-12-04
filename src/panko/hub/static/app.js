@@ -1152,8 +1152,25 @@ async function recState() {
   try { S.rec = { ...(await api('/record')), at: Date.now() }; } catch (e) { S.rec = null; }
   paintStatus();
   clearInterval(S.recT);
-  if (S.rec?.recording) S.recT = setInterval(() => { paintStatus(); const t = $('#rec-t'); if (t) t.textContent = mmss(recSecs()); }, 1000);
+  if (S.rec?.recording) {
+    let ticks = 0;
+    S.recT = setInterval(async () => {
+      paintStatus(); const t = $('#rec-t'); if (t) t.textContent = mmss(recSecs());
+      if (++ticks % 15) return;          // every 15 s: did it stop by itself (disk nearly full, hours on)?
+      const was = S.rec;
+      const now = await recState();
+      if (was?.recording && now && !now.recording && now.done) recSaved(now.done);
+    }, 1000);
+  }
   return S.rec;
+}
+function recSaved(out) {
+  const warn = [out.ended && `stopped by itself: ${out.ended}`,
+    out.silent?.length && `the ${out.silent.map(t => t === 'call' ? "call's" : 'microphone').join(' and ')} track is silent`,
+    out.call_stops?.length && `macOS stopped the call's capture at ${out.call_stops.join(', ')}; it was started again and the gap is silence`].filter(Boolean);
+  toast(html`<span class="ok">✔</span> saved ${out.minutes} min as ${out.title}${warn.map(w => html`<div class="warn">${w}</div>`)}`, warn.length ? 'bad' : 'ok', 0);
+  const box = $('#recbox'); if (box) box.innerHTML = '';
+  go(`#/sources/${encodeURIComponent(out.id)}`);
 }
 async function recBox(open) {
   const box = $('#recbox');
@@ -1172,9 +1189,7 @@ async function recBox(open) {
       try {
         const out = await api('/record/stop', { body: {} });
         await recState();
-        box.innerHTML = '';
-        toast(html`<span class="ok">✔</span> saved ${out.minutes} min as ${out.title}${out.silent.length ? html`<div class="warn">the ${out.silent.map(t => t === 'call' ? "call's" : 'microphone').join(' and ')} track is silent</div>` : ''}`, out.silent.length ? 'bad' : 'ok', 0);
-        go(`#/sources/${encodeURIComponent(out.id)}`);
+        recSaved(out);
       } catch (e) { put($('#rec-msg'), html`<span class="bad">✘ ${e.message}</span>`); $('#rec-stop').disabled = false; }
     };
     return;

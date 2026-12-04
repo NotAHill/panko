@@ -95,7 +95,8 @@ def _main(argv=None):
     rc.add_argument("--title", default="", help="the source's title (default: Lesson <date>)")
     rc.add_argument("--app", default="", help="record only this app's sound (e.g. Chrome, zoom.us), not the whole Mac's")
     rc.add_argument("--mic", default="", help="which microphone (default: the Mac's input, skipping virtual devices)")
-    rc.add_argument("--minutes", type=float, default=0, help="stop by itself after this long")
+    rc.add_argument("--minutes", type=float, default=0, help="stop by itself after this long (default: after 4 hours, "
+                    "or when the disk is nearly full)")
     rc.add_argument("--speakers", default="teacher,me", help="names for the call's track and yours (default: teacher,me)")
     rc.add_argument("--no-add", action="store_true", help="only keep the two files; don't add them as a source")
     rc.add_argument("--list", action="store_true", help="show the microphones and open apps, and stop")
@@ -634,7 +635,8 @@ def _record(args):
             raise SystemExit(str(e)) from None
         return
     now = datetime.now()
-    rec = record.Recorder(record.folder_for(now), app=args.app, mic=args.mic)
+    rec = record.Recorder(record.folder_for(now), app=args.app, mic=args.mic,
+                          max_minutes=args.minutes or record.MAX_MINUTES)
     try:
         rec.start()
     except record.RecordError as e:
@@ -643,13 +645,19 @@ def _record(args):
           f"into {rec.folder}: Ctrl-C to stop")
     stop = []
     signal.signal(signal.SIGINT, lambda *a: stop.append(1))
-    end = time.time() + args.minutes * 60 if args.minutes else None
-    while not stop and (end is None or time.time() < end):
+    while not stop and not rec.done.is_set():
         time.sleep(0.5)
         print(f"\r  {int(rec.seconds) // 60}:{int(rec.seconds) % 60:02d}", end="", flush=True)
     print()
     out = rec.stop()
+    if out["ended"]:
+        print(f"stopped by itself: {out['ended']}")
     print(f"saved {out['seconds'] / 60:.1f} min: {out['call']} and {out['me']}")
+    if out["call_stops"]:
+        print(f"  ! macOS stopped the call's capture at {', '.join(out['call_stops'])}; it was started again")
+    for t, gs in out["gaps"].items():
+        print(f"  ! {sum(g for _, g in gs):.0f} s of the {'call' if t == 'call' else 'microphone'} track never came "
+              f"({len(gs)} gap{'s' if len(gs) > 1 else ''}); silence is in its place, so the two files stay in line")
     for t in out["silent"]:
         print(f"  ! the {'call' if t == 'call' else 'microphone'} track is silent" + (
             ": was the call playing through this Mac? (check Screen & System Audio Recording)" if t == "call"
