@@ -10,7 +10,11 @@ Update the **Now** section at the end of every work session: it's what a fresh s
   `work transcribe`. Mac only (`uv sync --extra record`); macOS asks once for Microphone and Screen & System Audio
   Recording for the app Panko runs in. First real lesson recorded 2026-12-04 (42 min, both tracks whole, onto the
   SSD) after hardening: 10-second fragments, display kept awake, gaps filled with silence, stops itself on a full
-  disk or after 4 hours. Next: transcribe it (try forced Arabic against auto-detect on a short cut first).
+  disk or after 4 hours. A 3-minute cut through Scribe (2026-12-04): forced Arabic and auto-detect came out almost
+  the same (auto picked Arabic too; English words kept in Latin either way); the tracks line up within 0.04 s; the
+  learner's track also holds the teacher (no headphones), about a third of its words: now dropped at merge (same
+  word, same moment; 821 words in this lesson). Transcribed whole: 14 units. Next: read them in chat mode, ingest
+  (teacher clips), and compare with what the lesson sheet and Granola caught.
 - **Your Claude plan from the hub (2026-12-03):** a `claude-code` model provider runs API mode's steps through
   Claude Code on your own computer, on your Claude plan: no key, nothing spent (hub: setup → your Claude plan; or
   `chain = ["claude-code", …]`). Also `openai-compatible` for local or hosted open-weight models. Not on a server.

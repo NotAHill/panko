@@ -178,17 +178,61 @@ def _save_transcript(sid: str, s: dict, outs: list[dict], engine: str) -> None:
             if len(outs) == 1 and s.get("speakers") and re.fullmatch(r"speaker_\d+", spk or ""):
                 i = int(spk.split("_")[1])
                 spk = s["speakers"][i] if i < len(s["speakers"]) else spk
-            words.append({"text": w["text"], "start": w["start"], "end": w.get("end", w["start"]), "speaker": spk or "",
+            text = "".join(c for c in w["text"] if c not in BIDI)     # speech-to-text's direction marks: noise
+            words.append({"text": text, "start": w["start"], "end": w.get("end", w["start"]), "speaker": spk or "",
                           "track": t})
         dur = max(dur, out.get("audio_duration_secs") or 0)
     words.sort(key=lambda w: (w["start"], w["track"]))
+    dropped = 0
+    if len(outs) > 1 and s.get("learner"):
+        words, dropped = _without_bleed(words, s)
     dur = max(dur, words[-1]["end"] if words else 0)
     _transcript_path(sid).parent.mkdir(parents=True, exist_ok=True)
     _transcript_path(sid).write_text(json.dumps({"engine": engine or outs[0].get("engine", ""), "duration": dur,
-                                                 "language": outs[0].get("language_code", ""), "words": words},
-                                                ensure_ascii=False), encoding="utf-8")
+                                                 "language": outs[0].get("language_code", ""), "words": words,
+                                                 "bleed_dropped": dropped}, ensure_ascii=False), encoding="utf-8")
     s["duration"] = round(dur, 1)
     s["units"] = [f"a{i:03d}" for i in range(1, int(dur // CHUNK_SECS) + 2)] if words else []
+
+
+BIDI = set("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+BLEED_SECS = 0.6     # a word on the learner's track this close to the same word on another track is that one, overheard
+
+
+def _without_bleed(words: list[dict], s: dict) -> tuple[list[dict], int]:
+    """Without headphones the learner's microphone also hears the teacher, so each teacher line would come twice,
+    once as the learner's. Drop a learner-track word when another track has the same word (folded) at the same moment;
+    the learner's own attempts stay. Returns (words, how many were dropped)."""
+    mine = {i for i, t in enumerate(s["tracks"]) if t.get("speaker") == s["learner"]}
+    if not mine or len(mine) == len(s["tracks"]):
+        return words, 0
+    import unicodedata
+
+    def key(t):     # speech-to-text wraps right-to-left lines in invisible direction marks (Cf): off first
+        return lang.fuzzy("".join(c for c in t if unicodedata.category(c) != "Cf"))
+    others: dict[str, list[float]] = {}
+    for w in words:
+        if w["track"] not in mine:
+            others.setdefault(key(w["text"]), []).append(w["start"])
+
+    def heard(w):
+        k = key(w["text"])
+        return bool(k) and any(abs(t - w["start"]) <= BLEED_SECS for t in others.get(k, ()))
+    kept = [w for w in words if w["track"] not in mine or not heard(w)]
+    return kept, len(words) - len(kept)
+
+
+def merge_transcripts(sid: str) -> dict:
+    """Merge the saved speech-to-text answers again (after a change to merging): free, nothing is sent."""
+    reg, s = sources(), source(sid)
+    raw = [WORK / sid / f"stt-{i}.json" for i in range(len(s["tracks"]))]
+    if not all(p.exists() for p in raw):
+        raise FileNotFoundError(f"{sid} has no saved speech-to-text answers to merge")
+    outs = [json.loads(p.read_text(encoding="utf-8")) for p in raw]
+    _save_transcript(sid, s, outs, engine=outs[0].get("engine", ""))
+    reg[sid] = s
+    _save_sources(reg)
+    return s
 
 
 def transcribe(sid: str, stt=None) -> dict:
@@ -201,7 +245,13 @@ def transcribe(sid: str, stt=None) -> dict:
     stt = stt or next((p for p in providers.chain("stt") if p.ready()), None)
     if stt is None:
         raise RuntimeError("no speech-to-text provider is ready: add ELEVENLABS_API_KEY to .env (see [stt] in config)")
-    outs = [stt.transcribe(Path(t["path"]), diarize=len(s["tracks"]) == 1) for t in s["tracks"]]
+    outs = []
+    for i, t in enumerate(s["tracks"]):
+        out = stt.transcribe(Path(t["path"]), diarize=len(s["tracks"]) == 1)
+        raw = WORK / sid / f"stt-{i}.json"      # kept, so merging again never pays twice
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        raw.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+        outs.append(out)
     _save_transcript(sid, s, outs, engine=outs[0].get("engine", stt.name))
     reg[sid] = s
     _save_sources(reg)

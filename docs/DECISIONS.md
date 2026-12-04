@@ -2,6 +2,13 @@
 
 Newest first. One paragraph each: what, and why. Reverse one by adding a new entry.
 
+**2026-12-04 · The teacher overheard on the learner's microphone is dropped when tracks are merged.** Without
+headphones the learner's track also holds the teacher (a third of its words in the first lesson), so every teacher
+line came twice, once as the learner's. At merge, a learner-track word is dropped when another track has the same
+word (folded, direction marks off) within 0.6 s; words the learner says back later stay theirs. Dropping everything
+said while the teacher's track has speech was tried and rejected: it cut real learner lines. Each track's raw
+speech-to-text answer is kept (`stt-N.json`), so merging again (`work.merge_transcripts`) never pays twice.
+
 **2026-12-03 · Panko records lessons itself, on a Mac: the call's sound and your microphone as two files.**
 `panko record` (and the hub's "record a lesson" on the sources page) captures what the Mac plays with ScreenCaptureKit
 (everything but Panko's own sound, or one app's) and the microphone with AVFoundation, through PyObjC (`record`

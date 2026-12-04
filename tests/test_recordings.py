@@ -127,3 +127,16 @@ def test_cut_makes_a_short_clip(tmp_path):
     secs = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                  str(out)], capture_output=True, text=True).stdout)
     assert 0.8 < secs < 1.1
+
+
+def test_the_teacher_overheard_on_the_learners_mic_is_dropped():
+    s = {"tracks": [{"path": "call", "speaker": "teacher"}, {"path": "me", "speaker": "me"}], "learner": "me"}
+    words = [{"text": "‫معطل", "start": 10.0, "end": 10.4, "speaker": "teacher", "track": 0},
+             {"text": "معطل،", "start": 10.05, "end": 10.4, "speaker": "me", "track": 1},     # overheard
+             {"text": "مأخر", "start": 11.0, "end": 11.4, "speaker": "teacher", "track": 0},
+             {"text": "مأخر", "start": 12.5, "end": 12.9, "speaker": "me", "track": 1},       # said back: mine
+             {"text": "okay", "start": 13.0, "end": 13.2, "speaker": "me", "track": 1}]
+    kept, n = work._without_bleed(words, s)
+    assert n == 1 and [(w["text"], w["speaker"]) for w in kept] == [("‫معطل", "teacher"), ("مأخر", "teacher"),
+                                                                    ("مأخر", "me"), ("okay", "me")]
+    assert work._without_bleed(words, {**s, "learner": "nobody"}) == (words, 0)
