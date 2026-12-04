@@ -29,7 +29,7 @@ def candidates(e: dict, store, n: int = 5) -> list[dict]:
     have = {bare(x.get("ar", "")) for x in e.get("examples", [])}
     out = [{"ar": s["ar"], "tl": s.get("tl", ""), "en": s.get("en", ""), "source": s.get("title", "")}
            for s in store.sightings(e["id"]) if s.get("ar")]
-    out += evidence.sentences(e["ar"], n)
+    out += evidence.sentences(e["ar"], n, e.get("variety"))
     seen, uniq = set(have), []
     for c in out:
         if bare(c["ar"]) not in seen:
@@ -40,15 +40,15 @@ def candidates(e: dict, store, n: int = 5) -> list[dict]:
 
 def row(e: dict, store, want: int = 1) -> dict:
     """What the `examples` prompt sees for one entry (API mode, and chat mode's panko_examples_todo)."""
-    return {"id": e["id"], "kind": e["kind"], "ar": e["ar"], "tl": e.get("tl", ""), "pos": e.get("pos", ""),
+    return {"id": e["id"], "kind": e["kind"], "variety": e.get("variety", ""), "ar": e["ar"], "tl": e.get("tl", ""), "pos": e.get("pos", ""),
             "gloss": e.get("gloss", ""), "examples": e.get("examples", []), "candidates": candidates(e, store),
             "wanted": want - len(e.get("examples", []))}
 
 
 def _asks(entries, store, want):
-    rows = [json.dumps(row(e, store, want), ensure_ascii=False) for e in entries]
-    return [prompts.ask("examples", f"examples-{entries[i]['id']}", ["\n".join(rows[i:i + CHUNK])],
-                        run={"web_search": False}) for i in range(0, len(rows), CHUNK)]
+    return [prompts.ask("examples", f"examples-{chunk[0]['id']}",
+                        ["\n".join(json.dumps(row(e, store, want), ensure_ascii=False) for e in chunk)],
+                        run={"web_search": False}, variety=v) for v, chunk in prompts.by_variety(entries, CHUNK)]
 
 
 def add(store, results: list[dict], want: int = 1, apply: bool = True) -> dict:

@@ -128,6 +128,10 @@ def _main(argv=None):
                     "Panko otherwise uses ~/Panko, or PANKO_HOME)")
     it.add_argument("--language", default="", help="the language your cards teach; a preset fills in the rest "
                     "(moroccan-darija, spanish), any other name starts neutral")
+    it.add_argument("--add", default="", metavar="LANGUAGE", help="add another language to this Panko, with its own "
+                    "deck, prompts, references and voices (a preset fills it in; others need --script)")
+    it.add_argument("--variety", default="", help="with --add: its variety name (default: from the language)")
+    it.add_argument("--script", default="", help="with --add: its script, for a language without a preset")
     rf = sub.add_parser("refs", help="the reference corpora and dictionaries: show them, download the open ones")
     rf.add_argument("--download", action="store_true", help="fetch the open ones that are missing")
     rf.add_argument("--force", action="store_true", help="with --download: fetch them again even if present")
@@ -484,6 +488,13 @@ def _folder_note() -> None:
 
 def _init(args):
     from panko import setup
+    if args.add:
+        out = setup.add_language(args.add, args.variety, args.script)
+        print(f"added {out['language']} as variety {out['variety']!r}: cards go to {out['deck']}"
+              + (f"; references: {', '.join(out['references'])} (panko refs --download)" if out["references"] else "")
+              + ("" if out["preset"] else f"\nno preset for {out['language']}: fill in [varieties.{out['variety']}] in "
+                 f"{setup.CONFIG} (spelling, examples) for better reading"))
+        return
     if not args.check and (args.force or not setup.CONFIG.exists()):
         language = args.language
         if not language and not args.yes:

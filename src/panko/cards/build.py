@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from panko import lang
 from panko.cards import note_types as T
 from panko.cards import render as R
 from panko.config import deck, settings
@@ -18,7 +19,11 @@ DEFAULT_CARDS = ["recognition", "production"]   # recognition is always on
 
 
 def shows_translit(variety: str) -> bool:
-    """[learner.translit] none_for lists varieties whose cards show only the script (Fusha, by the learner's choice)."""
+    """[learner.translit] none_for lists varieties whose cards show only the script (Fusha, by the learner's choice);
+    a variety that is its own language says so in its own `translit` (`main = ""` for a Latin-script one)."""
+    from panko import config
+    if config.own(variety).get("translit") is not None:
+        return lang.romanised(variety)
     return variety not in settings().get("learner", {}).get("translit", {}).get("none_for", [])
 
 

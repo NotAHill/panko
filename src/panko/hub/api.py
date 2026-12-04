@@ -223,7 +223,7 @@ def meta(req: Req):
         return {"config": False, "root": _shown(ROOT), "presets": _presets(), "defaults": setup.DEFAULTS,
                 "profiles": [] if hosted() else setup.anki_profiles(), "hosted": hosted(), "help": help.links()}
     from panko.cards import build
-    from panko.config import deck, settings
+    from panko.config import deck, language_of, languages, settings
     s = settings()
     L = s.get("learner", {})
     morph = {}
@@ -236,7 +236,9 @@ def meta(req: Req):
             "help": help.links(), "language": L.get("language", ""),
             "gloss_language": L.get("gloss_language", "English"), "romanised": lang.romanised(),
             "regions": L.get("regions", []), "topics": L.get("topics", []),
-            "varieties": [{"name": v, "title": v.title(), "script": lang.label(v), "rtl": lang.is_rtl(v),
+            "languages": [{"language": k, "varieties": vs} for k, vs in languages().items()],
+            "varieties": [{"name": v, "title": v.replace("_", " ").title(), "language": language_of(v),
+                           "script": lang.label(v), "rtl": lang.is_rtl(v),
                            "font": lang.font(v)[0], "deck": deck(v), "translit": build.shows_translit(v),
                            "analyser": morph.get(v, "")} for v in L.get("varieties", [])],
             "budget": s.get("llm", {}).get("budget_usd", 5)}
@@ -1735,6 +1737,18 @@ def setup_key_write(req: Req):
     setup.set_key(name, str(req.body.get("value") or ""))
     _reload()
     return {"name": name, "set": bool(str(req.body.get("value") or "").strip())}
+
+
+@api("POST", "/setup/language")
+def setup_language(req: Req):
+    """Add a language of its own to this Panko (setup.add_language): its variety, deck, prompts, references, voices."""
+    from panko import setup
+    if not _config_ready():
+        raise ValueError("set up Panko first")
+    out = setup.add_language(str(req.body.get("language") or ""), str(req.body.get("variety") or ""),
+                             str(req.body.get("script") or ""))
+    _reload()
+    return out
 
 
 @api("POST", "/setup/text")

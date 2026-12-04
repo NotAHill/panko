@@ -25,3 +25,5 @@ config/hub.toml
 deploy/update.log
 deploy/update.status
 deploy/.update.lock
+# the backup "add a language" writes before changing config/panko.toml
+config/*.bak

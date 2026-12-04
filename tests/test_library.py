@@ -249,6 +249,5 @@ def test_a_download_that_doesnt_match_the_index_is_refused(lib, monkeypatch):
     plain = {**entry, "files": [{**entry["files"][0], "url": "http://example.org/x.zip"}]}
     with pytest.raises(ValueError, match="https"):
         library.fetch(plain, src="https://example.org/index.json", dest=tmp / "dl")
-    monkeypatch.setattr(library, "_lib", lambda: {})                    # no index and no repo in the config
-    with pytest.raises(ValueError, match="no library set"):
-        library.load_index()
+    monkeypatch.setattr(library, "_lib", lambda: {})                    # no index and no repo: the public library
+    assert library.index_source().endswith("/NotAHill/panko-decks/main/index.json")

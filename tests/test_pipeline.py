@@ -63,7 +63,7 @@ class Fake(LLM):
 def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "_root", lambda: tmp_path)
     monkeypatch.setattr(work, "WORK", tmp_path / "work")
-    monkeypatch.setattr(evidence, "_references", lambda: [])
+    monkeypatch.setattr(evidence, "_references", lambda v=None: [])
     t = tmp_path / "notes.txt"
     t.write_text("كاس glass\nطابلة table\n")
     s = Store(tmp_path / "t.db")

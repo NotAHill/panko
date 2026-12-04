@@ -77,6 +77,12 @@ def mine() -> list[dict]:
 def filters(variety: str = "") -> dict:
     """{language, accent} the voices for a variety should have: `library` in config, with the variety's own table
     (if any) laid over it."""
+    from panko.config import own, own_language
+    if own(variety).get("voices"):     # a variety that is its own language names its voices
+        return dict(own(variety)["voices"])
+    if own_language(variety):          # or goes by its language, never the main language's filter
+        from panko import lang
+        return lang.voice_filter(variety)
     lib = _cfg().get("library", {})
     if not lib:          # nothing in config: from the language (an Iraqi Arabic learner gets Iraqi voices)
         from panko import lang

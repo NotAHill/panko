@@ -34,12 +34,18 @@ PUNCT = re.compile(r"[.,،؟?!؛:\"'«»¿¡]")
 _NAMES = {"CJK": "Han", "NKO": "Nko"}
 
 
-def _learner() -> dict:
+def _learner(variety: str | None = None) -> dict:
+    """`[learner]` as it holds for a variety: a variety that is its own language has its own settings
+    (`[varieties.<name>]`, see config.learner)."""
     from panko import config
-    try:
-        return config.settings().get("learner", {})
-    except FileNotFoundError:
-        return {}
+    return config.learner(variety)
+
+
+def _all() -> list[dict]:
+    """The settings of the main language and of every variety that is a language of its own."""
+    from panko import config
+    vs = _learner().get("varieties", [])
+    return [_learner(), *(_learner(v) for v in vs if config.own(v))]
 
 
 def script_of(ch: str) -> str:
@@ -57,17 +63,20 @@ def scripts(text: str) -> set[str]:
 def voice_filter(variety: str | None = None) -> dict:
     """Which of ElevenLabs' shared voices suit a variety when config sets no `library` filter: worked out from the
     variety's and the language's names ({} when Panko has no rule for the language, so every voice shows)."""
+    from panko import config
+    if config.own(variety).get("voices"):
+        return dict(config.own(variety)["voices"])
     if "Arabic" in target(variety):
-        return arabic.voice_filter(f"{variety or ''} {_learner().get('language', '')}")
+        return arabic.voice_filter(f"{variety or ''} {_learner(variety).get('language', '')}")
     return {}
 
 
 def target(variety: str | None = None) -> list[str]:
     """The configured script(s) for a variety (all varieties when none is given); [] when not configured."""
-    L = _learner()
+    L = _learner(variety)
     per = L.get("scripts", {})
     vals = [per[variety]] if variety and variety in per else [L.get("script", [])] + (
-        [] if variety else list(per.values()))
+        [] if variety else [*per.values(), *(o.get("script", []) for o in _all()[1:])])
     out = []
     for v in vals:
         out += [v] if isinstance(v, str) else list(v)
@@ -141,7 +150,7 @@ def layer_note(state: str, variety: str | None = None) -> str:
 def romanised(variety: str | None = None) -> bool:
     """Does the learner want a romanisation (`tl`)? Not when `[learner.translit] main` is set to "" (a language
     written in Latin letters already), nor for a variety in `none_for` (its cards show only the script)."""
-    t = _learner().get("translit", {})
+    t = _learner(variety).get("translit", {})
     return t.get("main", "x") != "" and not (variety and variety in t.get("none_for", []))
 
 
@@ -160,14 +169,34 @@ def bare(text: str) -> str:
     """The matching key ("is this word already in Panko?"): Arabic folded, case folded, NFC, no punctuation, single
     spaces; accents and vowel marks off too with `fold_marks`. Display text is never changed, only the key."""
     t = unicodedata.normalize("NFC", arabic.fold(text or "")).casefold()
-    if _learner().get("fold_marks"):
+    if _matching()[0]:
         t = _marks_off(t)
     t = PUNCT.sub("", t)
     return re.sub(r"\s+", " ", t).strip()
 
 
 def articles() -> list[str]:
-    return [a.casefold() for a in _learner().get("articles", [])]
+    """Articles left off when matching, of every language in this Panko (an article of one language is rarely a
+    word on its own in another, and the Arabic ال is handled apart)."""
+    return list(_matching()[1])
+
+
+_MATCHING: list = [None, None]     # [the config they were worked out from, (fold, articles)]
+
+
+def _matching() -> tuple[bool, tuple[str, ...]]:
+    """(fold marks?, articles) for matching keys, which are one per Panko: marks fold if any language here folds
+    them. Worked out once per loaded config (matching runs over every entry)."""
+    from panko import config
+    try:
+        cfg = config.settings()
+    except FileNotFoundError:
+        return False, ()
+    if _MATCHING[0] is not cfg:        # kept alive here, so a reloaded config is never mistaken for this one
+        Ls = _all()
+        _MATCHING[:] = [cfg, (any(L.get("fold_marks") for L in Ls),
+                              tuple(dict.fromkeys(a.casefold() for L in Ls for a in L.get("articles", []))))]
+    return _MATCHING[1]
 
 
 def strip_article(text: str) -> str:
@@ -278,7 +307,7 @@ def is_rtl(variety: str | None = None) -> bool:
 def font(variety: str | None = None) -> tuple[str, float]:
     """(CSS font stack, line height) for the variety's script; `[learner] font` overrides the stack."""
     stack, lh = FONTS.get(_font_key(target(variety)), DEFAULT_FONT)
-    return _learner().get("font") or stack, lh
+    return _learner(variety).get("font") or stack, lh
 
 
 def card_css() -> str:

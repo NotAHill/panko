@@ -112,7 +112,7 @@ def add_source(path: str, kind: str, title: str, sid: str = "", date: str = "", 
         s |= {"type": "images", "files": files, "units": [f"i{i:03d}" for i in range(1, len(files) + 1)]}
     elif p.suffix.lower() == ".json":
         from panko.ingest.decks import rows
-        title, rs = rows(p)
+        title, rs = rows(p, variety)
         if not rs:
             raise ValueError(f"{p} has no deck rows (expected an exported deck: {{\"deck\", \"notes\"}})")
         rp = WORK / sid / "rows.json"
@@ -247,9 +247,13 @@ def transcribe(sid: str, stt=None) -> dict:
     stt = stt or next((p for p in providers.chain("stt") if p.ready()), None)
     if stt is None:
         raise RuntimeError("no speech-to-text provider is ready: add ELEVENLABS_API_KEY to .env (see [stt] in config)")
+    from panko.config import learner, own_language
+    v = s.get("variety", "")
+    # a language of its own: its speech-to-text language, or auto-detect (never the main language's); else [stt]'s
+    language = (learner(v).get("stt_language") or "auto") if own_language(v) else ""
     outs = []
     for i, t in enumerate(s["tracks"]):
-        out = stt.transcribe(Path(t["path"]), diarize=len(s["tracks"]) == 1)
+        out = stt.transcribe(Path(t["path"]), language=language, diarize=len(s["tracks"]) == 1)
         raw = WORK / sid / f"stt-{i}.json"      # kept, so merging again never pays twice
         raw.parent.mkdir(parents=True, exist_ok=True)
         raw.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
@@ -292,6 +296,11 @@ def variety_note(s: dict) -> str:
     v = s.get("variety", "")
     if not v:
         return ""
+    from panko.config import language_of, own_language
+    if own_language(v):
+        lang = language_of(v)
+        return (f'it is in {lang}, a language of its own in this Panko: every item\'s `variety` is "{v}"; read and '
+                f'judge it as {lang}')
     return (f'its rows teach the {v} variety: every item\'s `variety` is "{v}"; judge each row as {v} (spelling, '
             f'marks, forms, meaning), not as another variety, and never drop a word for being {v}')
 
@@ -449,11 +458,12 @@ def validate(data: dict) -> list[str]:
         return errs[:25]
     for i, it in enumerate(data["items"]):
         where = f"items.{i} ({it['ar']})"
-        if not lang.in_target(it["ar"], it.get("variety")):
-            errs.append(f"{where}: `ar` must be in {lang.label(it.get('variety'))}")
+        v = it.get("variety") or lang.default_variety()     # never "any script of this Panko"
+        if not lang.in_target(it["ar"], v):
+            errs.append(f"{where}: `ar` must be in {lang.label(v)}")
         if it.get("known") or it.get("known_id"):
             continue
-        if not it.get("tl") and lang.romanised(it.get("variety")):
+        if not it.get("tl") and lang.romanised(v):
             errs.append(f"{where}: a new item needs `tl`")
         if "verdict" not in it:
             errs.append(f"{where}: a new item needs a `verdict` (the check step); known items set `known: true`")

@@ -132,11 +132,12 @@ def _slug(pack_id: str) -> None:
 
 def _meta(pack_id: str, version: int, title: str, description: str, cards: list[dict], pics: dict, sounds: dict) -> dict:
     from panko import lang
-    from panko.config import settings
+    from panko.config import language_of, settings
     L = settings().get("learner", {})
+    vs = sorted({c["variety"] for c in cards})
     return {"format": FORMAT, "id": pack_id, "version": version, "title": title, "description": description,
-            "language": L.get("language", ""), "varieties": sorted({c["variety"] for c in cards}),
-            "romanised": lang.romanised(), "panko": _panko_version(), "licence": text_licence(), "created": _now(),
+            "language": language_of(vs[0]) if vs else L.get("language", ""), "varieties": vs,
+            "romanised": lang.romanised(vs[0] if len(vs) == 1 else None), "panko": _panko_version(), "licence": text_licence(), "created": _now(),
             "counts": {"words": sum(c["kind"] == "word" for c in cards),
                        "phrases": sum(c["kind"] == "phrase" for c in cards),
                        "pictures": len(pics), "audio": len(sounds)}}
@@ -445,12 +446,16 @@ def _report(meta: dict, rep: dict, left: dict, names: list[str], public: list[st
 
 # ---- the library: list and get ----------------------------------------------------------------------------------------
 
+PUBLIC_REPO = "NotAHill/panko-decks"      # the public library, used when config names no other
+
+
 def index_source() -> str:
-    """Where the library's index is: `[library] index` (a URL or a file), else the library repo's index.json."""
+    """Where the library's index is: `[library] index` (a URL or a file), else the library repo's index.json (the
+    public library unless config names another repo)."""
     lib = _lib()
     if lib.get("index"):
         return str(lib["index"])
-    return f"https://raw.githubusercontent.com/{lib['repo']}/main/index.json" if lib.get("repo") else ""
+    return f"https://raw.githubusercontent.com/{lib.get('repo') or PUBLIC_REPO}/main/index.json"
 
 
 def library_dir() -> Path:
@@ -498,16 +503,17 @@ def have() -> dict[str, int]:
 def decks(src: str | None = None) -> list[dict]:
     """The library's decks, each with whether it fits this Panko (its language, a variety you learn), the version you
     have and whether a newer one is out."""
-    from panko.config import settings
+    from panko.config import languages, settings
     L = settings().get("learner", {})
-    mine, vs, got = (L.get("language") or "").strip().lower(), set(L.get("varieties", [])), have()
+    mine = {x.strip().lower() for x in languages() if x.strip()}
+    vs, got = set(L.get("varieties", [])), have()
     out = []
     for d in load_index(src)["decks"]:
         if not isinstance(d, dict) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,47}", str(d.get("id", ""))):
             continue                                  # an entry that isn't a deck is ignored, never trusted
-        lang_ok = not mine or (d.get("language") or "").strip().lower() == mine
+        lang_ok = not mine or (d.get("language") or "").strip().lower() in mine
         why = ("" if lang_ok and (not vs or vs & set(d.get("varieties", []))) else
-               f"for {d.get('language')}" if not lang_ok else
+               f"for {d.get('language')}: add it as a language in setup to take it" if not lang_ok else
                f"for {', '.join(d.get('varieties', []))}: add it to [learner] varieties to take it")
         mine_v = got.get(d["id"])
         out.append({**d, "fits": not why, "why_not": why, "have": mine_v,
@@ -603,10 +609,13 @@ def import_pack(path: Path | str, *, store: Store | None = None, activate: bool 
     path = Path(path)
     store = store or Store()
     meta, cards = read(path)
+    from panko.config import languages
     L = settings().get("learner", {})
-    mine, theirs = (L.get("language") or "").strip().lower(), (meta.get("language") or "").strip().lower()
-    if mine and theirs and mine != theirs:
-        raise ValueError(f"this pack is for {meta['language']}, and this Panko is set up for {L['language']}")
+    mine = {x.strip().lower(): x for x in languages() if x.strip()}
+    theirs = (meta.get("language") or "").strip().lower()
+    if mine and theirs and theirs not in mine:
+        raise ValueError(f"this pack is for {meta['language']}, and this Panko is set up for "
+                         f"{' and '.join(mine.values())}: add {meta['language']} as a language in setup first")
     have = set(L.get("varieties", []))
     keep = [c for c in cards if not have or c["variety"] in have]
     skipped = len(cards) - len(keep)

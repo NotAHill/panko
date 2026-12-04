@@ -259,7 +259,7 @@ can set it per card or for every card with a tag, and undo it.
 need a language say "set up Panko first" instead of failing, the setup form chooses no language for you and requires
 one, the overview of an empty folder is a "start here" list, a source page says what reading it needs (an API key, or
 chat mode for free), and adding a second source with the same title gets its own id instead of replacing the first.
-One Panko folder holds one language; a second language gets its own folder (`PANKO_HOME`).
+One Panko folder held one language then; since 2026-12-04 a variety can be a language of its own (below).
 
 **2026-11-26 · Choices made in the hub live in `config/hub.toml`, laid over `config/panko.toml`.** Card design, picture
 sources and voices can be changed from the hub. Writing them into `panko.toml` would lose your comments (Python can
@@ -761,3 +761,22 @@ help page; a video elsewhere is only linked, opening in a new tab. A live demo a
 was left for later: shared data, nightly resets and abuse limits for a page most people watch once.
 The hub's add-a-source form also gained **teaches** (shown when a Panko has more than one variety), the hub's way of
 saying what `work add --variety` says: before, a Fusha deck added from the hub came in as Darija.
+
+## A variety can be a language of its own (2026-12-04)
+"One Panko folder, one language" was a convenience, not a principle: a dialect and a language go through the same
+steps, and most of Panko already worked per variety (deck, script, font and direction, romanisation, duplicate
+checks, morphology, voices, what a source teaches). What was set once per Panko was how the reader is told about the
+language (name, spelling, loans, examples, regions), the references, the speech-to-text language and the articles
+left off when matching. Now `[varieties.<name>]` gives a variety its own of those: each key it sets replaces
+`[learner]`'s for it, tables whole (Spanish never keeps Arabic's examples); the learner's own choices (gloss
+language, topics, picture rules) carry over. `config.learner(variety)` is the one place that answers "what holds for
+this variety". Prompts are rendered per language (`prompts.render(name, variety)`, `by_variety` keeps one language
+per request, and the main language's varieties share one cached prompt); references name their `varieties` (one
+that names none is the main language's); a lesson in another language is transcribed in it (or auto-detected, never
+as the main language); its voices come from its own `voices` table. Matching keys stay one per Panko: articles of
+every language are left off, and marks fold if any language folds them. A script check with no variety means the
+main variety's script, never "any script here", so an English field of an Arabic deck isn't taken for a word once a
+Latin-script language is added. Setup's "add a language" and `panko init --add LANGUAGE` append the table from the
+language's preset (or a neutral one, given its script) and add the variety to `[learner] varieties`, keeping the
+file's comments and a .bak. The strongest reason was hosted Panko: each account has one folder, so a second
+language had no home there. Nothing about cards or note types changes, so no full sync.

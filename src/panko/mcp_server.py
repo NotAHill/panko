@@ -144,19 +144,26 @@ def panko_page(source: str, unit: str) -> list:
 
 
 @tool()
-def panko_prompt(name: str) -> dict:
+def panko_prompt(name: str, variety: str = "") -> dict:
     """A Panko prompt with the learner's settings filled in, and its answer schema. Names: extract, check,
-    pictures-plan, pictures-pick, examples, deck. In chat, read extract, check and pictures-plan once per session."""
+    pictures-plan, pictures-pick, examples, deck. In chat, read extract, check and pictures-plan once per session.
+    `variety`: for a source or cards in another language of this Panko (`panko_page` says so), that language's
+    prompt."""
     if name not in prompts.PROMPTS:
         raise ValueError(f"no prompt {name!r}; choose from {', '.join(prompts.PROMPTS)}")
-    return {"name": name, "prompt": prompts.render(name, web_search=False), "schema": prompts.schema(name)}
+    from panko.config import learner
+    if variety and variety not in learner().get("varieties", []):
+        raise ValueError(f"no variety {variety!r} in this Panko")
+    return {"name": name, "prompt": prompts.render(name, prompts.language_key(variety), web_search=False),
+            "schema": prompts.schema(name)}
 
 
 # ---- evidence, submit, ingest --------------------------------------------------------------------------------------
 
 @tool()
 def panko_evidence(words: list[dict], references: bool = True) -> list[dict]:
-    """For each word ({ar, tl, tl_alt, pos}; only ar required): the learner's entry if they have it, entries sharing
+    """For each word ({ar, tl, tl_alt, pos, variety}; only ar required; variety for words not of the main variety):
+    the learner's entry if they have it, entries sharing
     its letters, near-duplicates, and lines from the configured corpora and dictionaries. Free and local."""
     from panko import evidence
     return evidence.lookup(words, refs=references)

@@ -141,7 +141,7 @@ def test_japanese_takes_a_list_of_scripts(monkeypatch):
 # ---- a PDF's text layer
 
 def test_a_scans_ocr_layer_is_not_trusted_for_a_non_latin_script(monkeypatch):
-    monkeypatch.setattr(lang, "_learner", lambda: {"script": "Arabic"})
+    monkeypatch.setattr(lang, "_learner", lambda v=None: {"script": "Arabic"})
     ocr = "kam shahar bis-sana\n(a Sly ga eS\njadlen() ناككوا 5\n$51stLyaby otزان daa"
     assert lang.text_layer(ocr, ocr=True) == "ocr"
     assert "OCR" in lang.layer_note("ocr") and "Arabic" in lang.layer_note("ocr")
@@ -150,7 +150,7 @@ def test_a_scans_ocr_layer_is_not_trusted_for_a_non_latin_script(monkeypatch):
     assert lang.text_layer(clean) == "ok"                                  # Arabizi digits in Latin words are fine
     assert lang.text_layer("ﻣﺮﺣﺒﺎ kam shahar") == "shaped"   # presentation forms
     assert lang.text_layer("$51stLy otزان 95833؟بالش Bjl> 5ناككوا x|y") == "garbled"
-    monkeypatch.setattr(lang, "_learner", lambda: {"script": "Latin"})
+    monkeypatch.setattr(lang, "_learner", lambda v=None: {"script": "Latin"})
     assert lang.text_layer("la casa es grande", ocr=True) == "ok"         # OCR is fine for Latin
 
 
@@ -158,7 +158,7 @@ def test_the_model_gets_only_a_trusted_layer(monkeypatch, tmp_path):
     import shutil
     if not shutil.which("pdftotext"):
         pytest.skip("needs poppler")
-    monkeypatch.setattr(lang, "_learner", lambda: {"script": "Arabic"})
+    monkeypatch.setattr(lang, "_learner", lambda v=None: {"script": "Arabic"})
     monkeypatch.setattr(work, "WORK", tmp_path / "work")
     monkeypatch.setattr(work, "PAGES", tmp_path / "pages")
     monkeypatch.setattr(work, "sources", lambda: {"s": {"id": "s", "type": "pdf", "path": str(tmp_path / "x.pdf"),

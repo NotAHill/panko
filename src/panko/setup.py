@@ -125,7 +125,8 @@ def render(answers: dict) -> str:
     return text
 
 
-def write_config(answers: dict, force: bool = False, path: Path = CONFIG) -> Path:
+def write_config(answers: dict, force: bool = False, path: Path | None = None) -> Path:
+    path = path or CONFIG          # read when called, so a test (or a hosted Panko) that moves CONFIG is followed
     if path.exists() and not force:
         raise FileExistsError(f"{path} exists; use --force to replace it (a copy is kept as .bak)")
     if path.exists():
@@ -259,3 +260,98 @@ def check() -> list[tuple[str, bool, str]]:
     except ImportError:
         rows.append(("chat mode (panko mcp)", False, "uv sync --extra mcp"))
     return rows
+
+
+# ---- another language in the same Panko ------------------------------------------------------------------------------
+
+def _deck_root() -> str:
+    """The deck root this Panko already uses ("Panko Sandbox" for "Panko Sandbox::Darija"), so a new language sits
+    beside the others."""
+    from panko.config import anki
+    for d in anki()["decks"].values():
+        if "::" in str(d):
+            return str(d).rsplit("::", 1)[0]
+    return DEFAULTS["deck_root"]
+
+
+LANGUAGE_KEYS = ("spelling", "standard", "loans", "mainstream", "regions", "articles")
+
+
+def language_block(language: str, variety: str = "", script: str = "") -> tuple[str, str, dict]:
+    """(variety, TOML text, summary) for a language of its own in this Panko: `[varieties.<variety>]` filled from the
+    language's preset (script, prompt wording, examples, romanisation, speech-to-text language, voices) and its
+    references as [[evidence.corpora]] entries that name the variety."""
+    d, pre = defaults(language), preset(language)
+    name = d["language"]
+    v = _slug(variety or name).replace("-", "_") or "main"
+    L, tr = pre.get("learner", {}), pre.get("learner", {}).get("translit", {})
+    script = script or L.get("script", "")
+    if not script:
+        raise ValueError(f"Panko has no preset for {name}: say which script it's written in (Latin, Cyrillic, "
+                         "Arabic, Devanagari…)")
+    latin = script.strip().title() == "Latin"
+    t = {"main": tr.get("main", "" if latin else "a learner-friendly romanisation"),
+         "main_rules": tr.get("main_rules", ""),
+         "alt": tr.get("alt", "" if latin else "scholarly transliteration")}
+    table = {"language": name, "script": script, "deck": f"{_deck_root()}::{v.replace('_', ' ').title()}",
+             **{k: x for k, x in L.items() if k not in ("script", "examples", "translit")},
+             "stt_language": pre.get("stt", {}).get("language", ""),
+             "voices": pre.get("audio", {}).get("library", {}) if isinstance(pre.get("audio", {}).get("library"), dict)
+             else {}}
+    # what describes the language is always written, even empty, so nothing of [learner]'s main language leaks in
+    for k, empty in (("spelling", ""), ("standard", ""), ("loans", ""), ("mainstream", ""), ("regions", []),
+                     ("articles", [])):
+        table.setdefault(k, empty)
+    table = {k: x for k, x in table.items() if x not in (None, {}) and (x != "" or k in LANGUAGE_KEYS)
+             and (x != [] or k in LANGUAGE_KEYS)}
+    lines = [f"# ---- {name}: a language of its own in this Panko (its settings replace [learner]'s for it) ----",
+             f"[varieties.{v}]", _lines(table)]
+    lines.append(f"examples = {_q(L['examples'])}" if L.get("examples") else
+                 "examples = {}   # e.g. {verb = \"…\", present = \"…\", everyday_word = \"The everyday word is …\"}")
+    lines.append(f"translit = {_q(t)}")
+    refs = [dict(c) for c in pre.get("evidence", {}).get("corpora", [])]
+    wk = d.get("wiktionary") or name
+    if wk:
+        slug = wk.replace(" ", "")
+        refs.append({"name": f"Wiktionary, {wk} entries", "path": f"cache/refs/wiktionary-{slug.lower()}.jsonl",
+                     "url": f"https://kaikki.org/dictionary/{wk.replace(' ', '%20')}/kaikki.org-dictionary-{slug}.jsonl",
+                     "notes": "sense tags can mark regional words"})
+    for c in refs:
+        lines += ["", "[[evidence.corpora]]", _lines({**c, "varieties": [v]})]
+    return v, "\n".join(lines) + "\n", {"variety": v, "language": name, "deck": table["deck"], "script": script,
+                                        "references": [c["name"] for c in refs], "preset": bool(pre)}
+
+
+def add_language(language: str, variety: str = "", script: str = "", path: Path | None = None) -> dict:
+    """Add a language of its own to this Panko: its variety in `[learner] varieties` and its settings appended to
+    config/panko.toml (comments kept; the old file kept as panko.toml.bak). Returns what was added."""
+    from panko import config
+    path = path or CONFIG          # read when called, never fixed when the module loads
+    language = (language or "").strip()
+    if not language:
+        raise ValueError("which language?")
+    text = path.read_text(encoding="utf-8")
+    cfg = tomllib.loads(text)
+    have = cfg.get("learner", {}).get("varieties", [])
+    v, block, out = language_block(language, variety, script)
+    if v in have:
+        raise ValueError(f"this Panko already has a variety called {v!r}: give the new one another name")
+    known = {config.language_of(x).strip().lower(): x for x in have}
+    if out["language"].strip().lower() in known:
+        raise ValueError(f"this Panko already learns {out['language']} (variety {known[out['language'].strip().lower()]})")
+    m = re.search(r"^\[learner\][^\n]*\n", text, re.M)
+    if not m:
+        raise ValueError("config/panko.toml has no [learner] section")
+    vm = re.compile(r"^(varieties\s*=\s*)\[[^\]]*\]", re.M).search(text, m.end())
+    nxt = re.compile(r"^\[", re.M).search(text, m.end())
+    if not vm or (nxt and vm.start() > nxt.start()):
+        raise ValueError("config/panko.toml has no varieties = [...] line under [learner]")
+    new = text[:vm.start()] + vm.group(1) + _q([*have, v]) + text[vm.end():]
+    new = new.rstrip("\n") + "\n\n" + block
+    parsed = tomllib.loads(new)      # fails loudly rather than writing a broken config
+    if parsed["learner"]["varieties"] != [*have, v] or v not in parsed.get("varieties", {}):
+        raise ValueError("couldn't add the language to config/panko.toml cleanly: add it by hand (see the docs)")
+    shutil.copy2(path, path.with_suffix(".toml.bak"))
+    path.write_text(new, encoding="utf-8")
+    getattr(config.settings, "cache_clear", lambda: None)()
+    return out

@@ -79,6 +79,7 @@ def run(sid: str, units: list[str] | None = None, n: int = 5, *, batch: bool = F
     run_vars = {"web_search": False}
     rep = {"source": sid, "units": todo, "done": [], "waiting": {}, "failed": {}, "spent": 0.0}
     kw = {"effort": effort} if effort else {}
+    kw["variety"] = prompts.language_key(s.get("variety"))   # a source of another language: its prompts
 
     def answered(answers, ids, step):
         ok = []
@@ -186,7 +187,8 @@ def _deck(sid, s, todo, ctx, store, answered, run_vars, kw, rep):
         rows[u] = work.page(sid, u)["rows"]
         with_ar = [r for r in rows[u] if r["ar"]]
         looked = dict(zip((str(r["nid"]) for r in with_ar), evidence.lookup(
-            [{"ar": r["head"] or r["ar"], "tl": r["tl"], "gloss": r["en"]} for r in with_ar], store), strict=True)) \
+            [{"ar": r["head"] or r["ar"], "tl": r["tl"], "gloss": r["en"], "variety": s.get("variety", "")}
+             for r in with_ar], store), strict=True)) \
             if with_ar else {}
         known[u], todo_rows = [], []
         for r in rows[u]:
@@ -239,12 +241,13 @@ def estimate(sid: str, units: list[str] | None = None, n: int = 5, llm_provider=
     first = "deck" if s["type"] == "deck" else "extract"
     p = llm_provider or llm.provider(task=first)
     run = {"web_search": False, "source_note": _source_note(s)}
+    v = prompts.language_key(s.get("variety"))
     if first == "deck":   # rows plus ~2 evidence lines each; rows the learner already has would cost nothing
         asks = [prompts.ask("deck", u, ["\n".join(json.dumps(work.deck_row(r) | {"evidence": ["x" * 120] * 2},
                                                               ensure_ascii=False) for r in work.page(sid, u)["rows"])],
-                            run=run) for u in todo]
+                            run=run, variety=v) for u in todo]
     else:
-        asks = [prompts.ask("extract", u, _parts(sid, u), run=run) for u in todo]
+        asks = [prompts.ask("extract", u, _parts(sid, u), run=run, variety=v) for u in todo]
     est = llm.estimate(p, asks, llm.expected_out(first, p.model))
     pr = price_of(p) or {"input": 0, "output": 0}
     rest = (("pictures-plan", 2100),) if first == "deck" else (("check", 3400), ("pictures-plan", 2100))

@@ -18,7 +18,7 @@ class Scribe(STT):
     def transcribe(self, path: Path, language: str = "", diarize: bool = True) -> dict:
         data = {"model_id": self.cfg.get("model", "scribe_v1"), "timestamps_granularity": "word",
                 "diarize": str(diarize).lower(), "tag_audio_events": "false"}
-        if language or self.cfg.get("language"):
+        if language != "auto" and (language or self.cfg.get("language")):
             data["language_code"] = language or self.cfg["language"]   # auto-detect can mistake Darija for English
         for attempt in range(4):
             with open(path, "rb") as f:

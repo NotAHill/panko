@@ -49,7 +49,7 @@ def card_map(note) -> dict[int, str]:
         names = [re.sub(r"^(type|text|furigana|kana|kanji):", "", f).strip()
                  for f in re.findall(r"\{\{([^#/^!}][^}]*)\}\}", t["qfmt"])]
         shown = " ".join(note[f] for f in names if f in note.keys())
-        out[t["ord"]] = "recognition" if lang.in_target(shown) else "production"
+        out[t["ord"]] = "recognition" if lang.in_target(shown, lang.default_variety()) else "production"
     return out
 
 

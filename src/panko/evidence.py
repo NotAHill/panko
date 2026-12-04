@@ -59,12 +59,24 @@ def _path(p: str) -> Path:
         return ROOT / "cache" / "refs" / Path(p).name
 
 
+def applies(c: dict, variety: str | None) -> bool:
+    """Does reference `c` speak for this variety? One that names `varieties` is for those; one that doesn't is for
+    the main language (every variety without a language of its own)."""
+    from panko.config import own_language
+    if c.get("varieties"):
+        return bool(variety) and variety in c["varieties"]
+    return not own_language(variety)
+
+
 @cache
-def _references() -> list[dict]:
-    """Each configured corpus/dictionary loaded once: {name, kind: rows|sentences|jsonl|text, data}."""
+def _references(variety: str | None = None) -> list[dict]:
+    """Each configured corpus/dictionary for a variety's language, loaded once: {name, kind: rows|sentences|jsonl|
+    text, data}. `variety` is None for the main language (see `_refs_key`)."""
     ev = settings().get("evidence", {})
     refs = []
     for c in [*ev.get("corpora", []), *ev.get("dictionaries", [])]:
+        if not applies(c, variety):
+            continue
         p = _path(c.get("path", ""))
         if p.is_dir():
             for f in sorted(p.glob("*.csv")):
@@ -75,7 +87,7 @@ def _references() -> list[dict]:
                 en = named.get("gloss") or next((k for k in cols if k.lower() in ("eng", "en", "english", "gloss",
                                                                                   "meaning")), None)
                 ar = named.get("target") or next((k for k in cols if k != en and any(
-                    lang.in_target(r.get(k) or "") for r in rows[:20])), None)
+                    lang.in_target(r.get(k) or "", variety or lang.default_variety()) for r in rows[:20])), None)
                 if ar:
                     kind = "sentences" if "sentence" in f.stem else "rows"
                     refs.append({"name": f"{c['name']} ({f.stem})", "kind": kind,
@@ -95,11 +107,17 @@ def _references() -> list[dict]:
 _INDEX: dict[int, tuple] = {}
 
 
-def _index(i: int) -> tuple[dict, dict, tuple]:
+def _key(variety: str | None) -> str | None:
+    """Which references a variety uses: its own if it's a language of its own, else the main language's (None)."""
+    from panko.config import own_language
+    return variety if variety and own_language(variety) else None
+
+
+def _index(i: int, variety: str | None = None) -> tuple[dict, dict, tuple]:
     """For reference i (rows, sentences or text lines): {token: [row numbers]}, {whole entry: [row numbers]} and, for
     text, (its lines lowercased, {latin word: [line numbers]}), built once per loaded reference, so looking a
     word up doesn't re-read every row."""
-    ref = _references()[i]
+    ref = _references(variety)[i]
     hit = _INDEX.get(id(ref["data"]))
     if hit and hit[0] is ref["data"]:
         return hit[1]
@@ -121,19 +139,20 @@ def _index(i: int) -> tuple[dict, dict, tuple]:
     return tok, whole, text
 
 
-def _hits(ar: str, tl_alt: str) -> list[str]:
+def _hits(ar: str, tl_alt: str, variety: str | None = None) -> list[str]:
     from panko.store.normalize import bare
     b = strip_article(ar)
     one_word = " " not in b
     out, rows = [], {}
-    for i, ref in enumerate(_references()):
+    variety = _key(variety)
+    for i, ref in enumerate(_references(variety)):
         if ref["kind"] == "rows":
-            tok, whole, _ = _index(i)
+            tok, whole, _ = _index(i, variety)
             for n in sorted({*whole.get(b, []), *(tok.get(b, []) if one_word else [])}):
                 a, en = ref["data"][n]
                 rows.setdefault((a, en.strip().lower()), ref["name"])
         elif ref["kind"] == "sentences" and one_word:
-            ss = [ref["data"][n] for n in _index(i)[0].get(b, [])]
+            ss = [ref["data"][n] for n in _index(i, variety)[0].get(b, [])]
             if ss:
                 out.append(f"{ref['name']}: {len(ss)} sentences, e.g. {ss[0][0]} '{ss[0][1]}'")
         elif ref["kind"] == "jsonl":
@@ -144,7 +163,7 @@ def _hits(ar: str, tl_alt: str) -> list[str]:
         elif ref["kind"] == "text":
             k = (tl_alt or "").lower().replace("ʿ", "ɛ").replace("ḥ", "ħ")
             pat = re.compile(rf"(?<![\wɛħ]){re.escape(k)}(?![\wɛħ])") if len(k) >= 3 else None
-            tok, _, (low, words) = _index(i)
+            tok, _, (low, words) = _index(i, variety)
             found = set(tok.get(b, [])) if one_word and len(b) >= 3 else set()
             if pat:
                 first = re.match(r"\w+", k)
@@ -155,11 +174,11 @@ def _hits(ar: str, tl_alt: str) -> list[str]:
     return rows_out + out
 
 
-def sentences(ar: str, n: int = 5) -> list[dict]:
+def sentences(ar: str, n: int = 5, variety: str | None = None) -> list[dict]:
     """Up to n corpus sentences using this word: [{ar, en, source}] (shortest first: they make the best examples)."""
     b = strip_article(ar)
     out = []
-    for ref in _references():
+    for ref in _references(_key(variety)):
         if ref["kind"] == "sentences":
             out += [{"ar": a, "en": en, "source": ref["name"]} for a, en in ref["data"]
                     if (b in _tokens(a) if " " not in b else b in a)]
@@ -191,7 +210,7 @@ def lookup(words: list[dict], store: Store | None = None, refs: bool = True) -> 
         skip |= {x["id"] for x in same}
         out.append({"ar": ar, "panko": _short(panko) if panko else None, "same_letters": same,
                     "near": [] if panko else index.near(item, skip=skip),
-                    "hits": _hits(ar, w.get("tl_alt", "")) if refs else []})
+                    "hits": _hits(ar, w.get("tl_alt", ""), variety) if refs else []})
     if refs:
         _morph_hits(words, out, default_variety)
     return out

@@ -247,7 +247,55 @@ def anki() -> dict:
 
 
 def deck(variety: str) -> str:
-    return anki()["decks"].get(variety) or f"Panko::{variety.capitalize()}"
+    return anki()["decks"].get(variety) or own(variety).get("deck") or f"Panko::{variety.capitalize()}"
+
+
+# ---- each variety's language ---------------------------------------------------------------------------------------
+# `[learner]` describes the main language and holds for every variety. A variety can be a language of its own (a
+# Spanish variety in a Darija learner's Panko): `[varieties.<name>]` in config then gives its settings (language,
+# script, spelling, articles, examples, translit, regions…, plus `stt_language`, `voices` and `deck`), and each key it
+# sets replaces [learner]'s for that variety; tables are replaced whole, not merged, so Spanish never keeps Arabic's
+# examples. Its references are the [evidence] entries that name it in `varieties`.
+
+def own(variety: str | None) -> dict:
+    """`[varieties.<variety>]` from config ({} for a variety that shares the main language)."""
+    try:
+        t = settings().get("varieties", {})
+    except FileNotFoundError:
+        return {}
+    return t.get(variety or "", {}) if isinstance(t, dict) else {}
+
+
+def learner(variety: str | None = None) -> dict:
+    """`[learner]` as it holds for one variety: the variety's own settings laid over it."""
+    try:
+        L = settings().get("learner", {})
+    except FileNotFoundError:
+        return {}
+    return {**L, **own(variety)} if variety else L
+
+
+def own_language(variety: str | None) -> bool:
+    """Is this variety a language of its own (with its own `language` in `[varieties.<name>]`)?"""
+    return bool(own(variety).get("language"))
+
+
+def language_of(variety: str | None = None) -> str:
+    return str(learner(variety).get("language") or "")
+
+
+def languages() -> dict[str, list[str]]:
+    """{language: [its varieties]} in the order of `[learner] varieties`."""
+    out: dict[str, list[str]] = {}
+    for v in learner().get("varieties", []):
+        out.setdefault(language_of(v), []).append(v)
+    return out
+
+
+def same_language(variety: str | None) -> list[str]:
+    """The varieties that share this variety's language (the main language's when none is given)."""
+    want = language_of(variety)
+    return [v for v in learner().get("varieties", []) if language_of(v) == want]
 
 
 def anki_folder() -> Path:

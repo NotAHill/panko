@@ -52,7 +52,7 @@ def export(store, status: str = "active", batch: int | None = None, ids: list[st
             continue
         ex = next((x.get("en") for x in e.get("examples", []) if x.get("en")), "")
         row = {"id": e["id"], "ar": e["ar"], "tl": e.get("tl", ""), "pos": e.get("pos", ""), "kind": e["kind"],
-               "gloss": e.get("gloss", ""), "note": e.get("gloss_note", "") or e.get("usage", ""), "example_en": ex}
+               "variety": e.get("variety", ""), "gloss": e.get("gloss", ""), "note": e.get("gloss_note", "") or e.get("usage", ""), "example_en": ex}
         wish = request(e)
         if wish:
             row["request"] = wish

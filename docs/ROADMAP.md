@@ -5,6 +5,9 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Several languages in one Panko (2026-12-04):** a variety can be a language of its own (`[varieties.<name>]`,
+  added from setup or `panko init --add spanish`): its own reading instructions, references, speech-to-text language,
+  voices and deck. Not yet tried with a real Spanish source in the learner's own Panko.
 - **Help and the demo (2026-12-04):** the hub's help page (how-tos, the tour, report a problem) and a demo video
   slot on the front door's sign-in and install pages (`demo.mp4` in its data folder, or `PANKO_DEMO_URL`). Next:
   record the demo on a fresh Panko (`hub-fresh`), then put it on the server or set `help.DEMO`.

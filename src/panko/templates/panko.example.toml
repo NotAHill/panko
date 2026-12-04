@@ -124,6 +124,9 @@ profile = {{profile}}              # the Anki profile migrations open
                                    # types not listed are detected (target language on the front → recognition)
 
 # ---- You, the learner: what the prompts assume. Change these, never the prompt files. ----
+# [learner] describes your main language and holds for every variety. Another language in this Panko is a variety
+# with its own settings: setup's "add a language" (or `panko init --add spanish`) appends a [varieties.<name>] table,
+# whose keys replace these for that variety, and its references as [[evidence.corpora]] entries with `varieties`.
 [learner]
 language = {{language}}            # what the cards teach
 script = {{script}}                # its script: a Unicode script name ("Latin", "Arabic", "Cyrillic"…) or a list

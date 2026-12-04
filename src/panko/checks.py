@@ -155,7 +155,7 @@ def ungrounded(entries: list[dict]) -> list[dict]:
     if not es:
         return []
     return [{"id": e["id"], "ar": e["ar"], "tl": e.get("tl", ""), "gloss": e.get("gloss", "")} for e in es
-            if not any(evidence._hits(v, e.get("tl_alt", "")) for v in evidence.variants(e["ar"]))]
+            if not any(evidence._hits(v, e.get("tl_alt", ""), e.get("variety")) for v in evidence.variants(e["ar"]))]
 
 
 def run(store, statuses=("candidate",), ids: list[str] | None = None, apply: bool = False, tag_active: bool = False,

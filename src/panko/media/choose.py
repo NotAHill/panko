@@ -101,9 +101,9 @@ def plan_missing(cards: list[dict], plans: dict, **run) -> dict:
     """The `pictures-plan` prompt for cards with no saved plan. Returns {id: plan} (answers still in a batch are
     left out)."""
     todo = [c for c in cards if not plan_of(c, plans)]
-    asks = [prompts.ask("pictures-plan", f"plan-{todo[i]['id']}", ["\n".join(
-        _view(c, ("kind", "ar", "tl", "gloss", "note", "pos")) for c in todo[i:i + PLAN_CHUNK])], run={"web_search": False})
-        for i in range(0, len(todo), PLAN_CHUNK)]
+    asks = [prompts.ask("pictures-plan", f"plan-{chunk[0]['id']}", ["\n".join(
+        _view(c, ("kind", "ar", "tl", "gloss", "note", "pos")) for c in chunk)], run={"web_search": False}, variety=v)
+        for v, chunk in prompts.by_variety(todo, PLAN_CHUNK)]
     got = llm.run("pictures-plan", asks, **run) if asks else {}
     out = {}
     for a in got.values():
@@ -175,7 +175,8 @@ def decide(cards: list[dict], *, plan_files: list[Path] = (), searched_dirs: lis
             rows[aid] = (d, mine)
             asks.append(prompts.ask("pictures-pick", aid, [{"image": str(sheet)}, "\n".join(json.dumps(
                 {"id": s, "gloss": by_id[s]["gloss"], "query": plan[s].get("query", ""), "prompt": plan[s].get("prompt", "")},
-                ensure_ascii=False) for s in mine)], run={"web_search": False}))
+                ensure_ascii=False) for s in mine)], run={"web_search": False},
+                variety=prompts.language_key(by_id[mine[0]].get("variety"))))
     got = llm.run("pictures-pick", asks, **run) if asks else {}
     for aid, (d, mine) in rows.items():
         a = got.get(aid)

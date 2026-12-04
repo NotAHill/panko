@@ -65,6 +65,10 @@ language and the voices to audition:
 panko init --language spanish            # or moroccan-darija; any other name starts neutral
 ```
 
+Learning more than one? Add another language to the same Panko from the hub's setup page (**add a language**) or
+with `panko init --add spanish`: it gets its own deck, reading instructions, references, speech-to-text language and
+voices, and your Anki add-on, Claude connection and hub stay the same.
+
 For another language, give its script when asked (a Unicode script name: Latin, Cyrillic, Arabic, Devanagari…, or
 `Han, Hiragana, Katakana` for Japanese), then fill in `[learner]` and `[learner.examples]` in the config. A language
 written in Latin letters needs no romanisation: answer `-` and cards show the word alone.
@@ -217,6 +221,8 @@ Everything personal is in `config/panko.toml`:
 
 - `[learner]`: the language, varieties, gloss language, transliteration style, regions and topics. It also holds
   picture rules, such as what a photo must or must not show.
+- `[varieties.<name>]`: a variety that is a language of its own (written by "add a language"). Its keys replace
+  `[learner]`'s for that variety; its references are the `[[evidence.corpora]]` entries that name it.
 - `[evidence]`: the reference corpora and your own dictionaries. A dictionary you own stays on your machine.
 - `[anki]`: the add-on's address, the profile, the decks, and how old note types map to Panko's cards for
   migrations.

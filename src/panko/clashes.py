@@ -53,7 +53,7 @@ def find(store, focus: list[str] | None = None, statuses=("active", "candidate")
         if key in seen:
             continue
         seen.add(key)
-        groups.append({"id": f"g{len(groups) + 1}", "sense": s, "entries": [
+        groups.append({"id": f"g{len(groups) + 1}", "sense": s, "variety": _variety, "entries": [
             {k: e.get(k, "") for k in ("id", "ar", "tl", "pos", "gloss", "status")} for e in es]})
     return groups
 
@@ -101,9 +101,9 @@ def merge(saved: dict, model: dict) -> dict:
 
 
 def _asks(groups):
-    return [prompts.ask("clashes", f"clashes-{groups[i]['id']}", ["\n".join(json.dumps(g, ensure_ascii=False)
-                                                                           for g in groups[i:i + CHUNK])],
-                        run={"web_search": False}) for i in range(0, len(groups), CHUNK)]
+    return [prompts.ask("clashes", f"clashes-{chunk[0]['id']}", ["\n".join(json.dumps(g, ensure_ascii=False)
+                                                                          for g in chunk)],
+                        run={"web_search": False}, variety=v) for v, chunk in prompts.by_variety(groups, CHUNK)]
 
 
 def decide(groups: list[dict], **kw) -> dict:

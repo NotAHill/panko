@@ -43,7 +43,7 @@ def row(deck, n, ar, en, tl="", hint=""):
             "forms": forms, "tl": tl, "en": en, "hint": hint}
 
 
-def parse(deck: str, n: dict) -> dict | None:
+def parse(deck: str, n: dict, variety: str | None = None) -> dict | None:
     f = n["fields"]
     if deck == "darija":
         return row(deck, n, text(f.get("Front", "")), text(f.get("Back", "")), hint=picture_hint(f.get("Back", "")))
@@ -66,18 +66,19 @@ def parse(deck: str, n: dict) -> dict | None:
         en = text(f.get("Back") or f.get("Extra") or f.get("Front (Definitions, base word, etc.)", ""))
         return {"deck": deck, "nid": n["nid"], "studied": n["studied"], "ar": "", "head": "", "forms": [], "tl": front,
                 "en": en, "hint": picture_hint(f.get("Back", "")), "all": vals}
-    return generic(deck, n)
+    return generic(deck, n, variety)
 
 
-def generic(deck: str, n: dict) -> dict | None:
+def generic(deck: str, n: dict, variety: str | None = None) -> dict | None:
     """Any other note type: the first field in the target language's script is the word, the first field without it
     the meaning; none in that script: the front is taken as romanisation (the model writes the word). `fields` keeps
     the whole note, since a guess can pick the wrong fields (and can't when the gloss language shares the script)."""
     vals = [(k, text(re.sub(r"\{\{c\d+::(.*?)(::.*?)?\}\}", r"\1", v))) for k, v in n["fields"].items() if text(v)]
     if not vals:
         return None
-    ar = next((v for _, v in vals if lang.in_target(v)), "")
-    rest = [v for _, v in vals if not lang.in_target(v)]     # the meaning: a field in the gloss language
+    want = variety or lang.default_variety()      # the deck's own language's script, not any in this Panko
+    ar = next((v for _, v in vals if lang.in_target(v, want)), "")
+    rest = [v for _, v in vals if not lang.in_target(v, want)]     # the meaning: a field in the gloss language
     raw_back = next((v for v in n["fields"].values() if text(v) and text(v) != ar), "")
     whole = dict(vals)          # the reader sees the whole note too, since a guess can pick the wrong fields
     if ar:
@@ -88,10 +89,11 @@ def generic(deck: str, n: dict) -> dict | None:
             "fields": whole}
 
 
-def rows(path: Path) -> tuple[str, list[dict]]:
-    """(deck title, rows) from an exported deck file {"deck", "notes": [{nid, fields, studied}]}."""
+def rows(path: Path, variety: str | None = None) -> tuple[str, list[dict]]:
+    """(deck title, rows) from an exported deck file {"deck", "notes": [{nid, fields, studied}]}; `variety`: what the
+    deck teaches, when it isn't the main variety (its script finds the word field)."""
     import json
     d = json.loads(path.read_text(encoding="utf-8"))
     deck = path.stem
-    return d.get("deck", deck), [r for n in d["notes"] if (r := parse(deck, {"studied": False, **n}))
+    return d.get("deck", deck), [r for n in d["notes"] if (r := parse(deck, {"studied": False, **n}, variety))
                                  and (r["ar"] or r["tl"])]

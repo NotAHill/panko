@@ -538,7 +538,7 @@ VIEWS.overview = async el => {
           <a href="#/sources?add=1">add a source</a></span></li>
         <li><span><b>Choose who reads it.</b> <span id="st-who">Your own Claude in chat, free (<a href="#/setup">connect it in setup</a>), or the API with your key (<a href="#/setup">add it in setup</a>; paid, priced first).</span></span></li>
         <li><span><b>Pick the good words.</b> They wait in the <a href="#/inbox">inbox</a> until you activate them.</span></li>
-        <li><span><b>Send them to Anki</b> with the MCP add-on open. <a href="#/sync">Sync</a> shows what would change before anything does.</span></li>
+        <li><span><b>Send them to Anki</b> with the Panko sync add-on: <a href="#/sync">sync</a> has it, and shows what would change before anything does.</span></li>
       </ol>
       <div class="acts mt"><a class="btn pri" href="#/sources?add=1">+ add your first source</a><a class="btn" href="#/design">see how cards look</a></div></section>` : ''}
     <section class="box welcome accent"><div class="t">welcome</div>
@@ -1955,6 +1955,10 @@ const HOWTO = [
   ['share a deck with a friend', () => html`<p>On <a href="#/sync">sync</a>, make an .apkg of your active cards: with
     pictures and audio, without your review history or anything personal. Ready-made decks from others are in the
     <a href="#/library">library</a>.</p>`],
+  ['learn another language', () => html`<p>In <a href="#/setup">setup</a>, under your languages, choose <b>add a
+    language</b>. It gets its own deck, reading instructions, references and voices, beside the languages you have;
+    then download its references on the same page. A deck or source in it says so with <b>teaches</b> when you add
+    it.</p>`],
   ['what costs money', () => html`<p>Reading and checking with your own Claude in chat costs nothing beyond your plan.
     Audio, reading by API and drawings use your own keys; each is priced before it runs and waits for your yes.
     <a href="#/usage">Usage</a> shows what has been spent.</p>`],
@@ -2041,10 +2045,21 @@ VIEWS.setup = async (el, r) => {
   const [ready, K, plan] = await Promise.all([api('/readiness'), api('/setup/keys'), api('/setup/plan').catch(() => null)]);
   const hosted = !!S.meta.hosted;
   put(el, html`<div class="page-h"><h1>setup</h1><span class="sub">${hosted ? 'your Panko on the server' : tilde(d.path)}</span></div>
-    <section class="box"><div class="t">your language</div><p>${S.meta.language}, ${learning(S.meta)}, glosses in ${S.meta.gloss_language}.</p>
-      <p class="muted-p mt-s">${hosted ? html`To add a variety, add it to <code>varieties</code> in the config below. Your Panko holds one language.`
-        : html`To add a variety, add it to <code>varieties</code> in the config and reload. A Panko folder holds one language:
-      for a second one, make another folder and run <code>panko init</code> there (or set <code>PANKO_HOME</code> to it), so each keeps its own cards.`}</p>
+    <section class="box" id="languages"><div class="t">your languages</div>
+      <table class="t"><thead><tr><th>language</th><th>varieties</th><th>deck in Anki</th><th>script</th></tr></thead><tbody>
+        ${(S.meta.languages || []).map(l => html`<tr><td>${l.language}</td><td>${l.varieties.map(v => S.meta.varieties.find(x => x.name === v)?.title || v).join(', ')}</td>
+          <td class="dim">${l.varieties.map(v => S.meta.varieties.find(x => x.name === v)?.deck || '').join(', ')}</td>
+          <td class="dim">${S.meta.varieties.find(x => x.name === l.varieties[0])?.script || ''}</td></tr>`)}</tbody></table>
+      <p class="muted-p mt-s">Glosses in ${S.meta.gloss_language}. Each language has its own deck, reading instructions, references, speech-to-text and voices.
+        A variety of one you have (Fusha beside Darija) is a name in <code>varieties</code> in the config.</p>
+      <details class="mt" id="add-lang"><summary>add a language</summary>
+        <div class="form mt-s">
+          <label class="f"><span>language</span><input id="al-lang" list="al-presets" placeholder="Spanish"><datalist id="al-presets">${d.presets.map(p => html`<option value="${p.language}">`)}</datalist></label>
+          <label class="f"><span>script <span class="faint">for a language without a preset</span></span><input id="al-script" placeholder="Latin, Cyrillic, Devanagari…"></label>
+          <label class="f"><span>variety name <span class="faint">optional</span></span><input id="al-variety" placeholder="from the language"></label>
+        </div>
+        <div class="acts mt-s"><button class="pri" data-a="add-lang">add it</button><span id="al-out" class="dim"></span></div>
+        <p class="faint mt-s">Its cards go to a deck of their own beside your others. A preset (${d.presets.map(p => p.language).join(', ')}) fills in how the language is read; for others, fill in its section in the config afterwards. Then download its references below.</p></details>
       <div class="acts mt"><button data-a="again">start again with a different language</button></div></section>
     <section class="box"><div class="t">what's ready</div>${ready.rows.map(r => html`<div class="check-row"><span class="${r.ok ? 'ok' : 'faint'}">${r.ok ? '✔' : '○'}</span><span>${r.what}</span><span class="dim">${ticks(tilde(r.detail))}</span></div>`)}</section>
     <section class="box"><div class="t">reference data</div>
@@ -2115,6 +2130,18 @@ VIEWS.setup = async (el, r) => {
     'clear-key': async b => {
       if (!await confirmIt(`remove ${b.dataset.key}?`, html`<p>Panko stops using it until you add it again.</p>`, 'Remove')) return;
       try { await api('/setup/keys', { body: { name: b.dataset.key, value: '' } }); toast('removed'); VIEWS.setup(el); } catch (e) { toast(e.message, 'bad'); }
+    },
+    'add-lang': async b => {
+      const body = { language: $('#al-lang').value.trim(), script: $('#al-script').value.trim(), variety: $('#al-variety').value.trim() };
+      if (!body.language) return put($('#al-out'), html`<span class="bad">which language?</span>`);
+      b.disabled = true;
+      try {
+        const r = await api('/setup/language', { body });
+        S.meta = await api('/meta'); paintNav(); paintStatus();
+        toast(html`<span class="ok">✔</span> added ${r.language}: its cards go to ${r.deck}`, 'ok');
+        await VIEWS.setup(el);
+        $('#languages')?.scrollIntoView({ block: 'start' });
+      } catch (e) { put($('#al-out'), html`<span class="bad">✘ ${e.message}</span>`); b.disabled = false; }
     },
     'save-config': async () => {
       try {

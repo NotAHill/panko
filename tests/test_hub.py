@@ -744,3 +744,17 @@ def test_a_full_panko_says_so_and_stops_steps_that_add_files(env, cfg, monkeypat
     assert freed["freed"] == 1200 and not list((cfg / "cache" / "images").iterdir())
     monkeypatch.delenv("PANKO_HOSTED")
     assert c.get("/api/overview").json()["quota"] is None                # on your own computer there's no quota
+
+
+def test_setup_adds_a_language_of_its_own(env, cfg, monkeypatch):
+    from panko import setup
+    c, _, _ = env
+    monkeypatch.setattr(setup, "CONFIG", cfg / "config" / "panko.toml")
+    r = c.post("/api/setup/language", json={"language": "spanish"}, headers=H)
+    assert r.status_code == 200 and r.json()["deck"] == "Panko::Spanish"
+    m = c.get("/api/meta").json()
+    assert m["languages"] == [{"language": "Moroccan Arabic", "varieties": ["darija"]},
+                              {"language": "Spanish", "varieties": ["spanish"]}]
+    assert next(v for v in m["varieties"] if v["name"] == "spanish")["script"] == "Latin script"
+    r = c.post("/api/setup/language", json={"language": "Spanish", "variety": "castellano"}, headers=H)
+    assert r.status_code == 400 and "already learns" in r.json()["error"]

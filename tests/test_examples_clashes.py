@@ -38,7 +38,7 @@ class Fake(LLM):
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "_root", lambda: tmp_path)
-    monkeypatch.setattr(evidence, "_references", lambda: [
+    monkeypatch.setattr(evidence, "_references", lambda v=None: [
         {"kind": "sentences", "name": "Corpus", "data": [("عطيني العنوان ديالك", "Give me your address.")]}])
     s = Store(tmp_path / "s.db")
     s.put({"id": "dw-1", "kind": "word", "variety": "darija", "ar": "عنوان", "tl": "3onwan", "gloss": "address"},

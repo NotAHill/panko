@@ -94,7 +94,7 @@ def test_run_tags_candidates_only_and_lists_ungrounded(tmp_path, monkeypatch):
     s.put({"id": "dw-1", "kind": "word", "variety": "darija", "ar": "زربوط", "gloss": "spinning top"},
           status="candidate")
     monkeypatch.setattr(checks, "morph_for", lambda v: FakeMorph() if v == "fusha" else None)
-    monkeypatch.setattr(evidence, "_hits", lambda ar, tl="": [])
+    monkeypatch.setattr(evidence, "_hits", lambda ar, tl="", v=None: [])
     r = checks.run(s, ("candidate", "active"), apply=True, morph=FakeMorph())
     assert [d["id"] for d in r["doubtful"]] == ["fw-1", "fw-3"] and r["fine"] == 1 and r["tagged"] == 1
     assert "panko::doubtful" in s.get("fw-1")["tags"] and "panko::doubtful" not in s.get("fw-3").get("tags", [])
@@ -123,7 +123,7 @@ def test_ingest_holds_items_with_a_hard_problem(tmp_path, monkeypatch):
 
 def test_evidence_shows_the_readings(tmp_path, monkeypatch):
     monkeypatch.setattr(checks, "morph_for", lambda v: FakeMorph() if v == "fusha" else None)
-    monkeypatch.setattr(evidence, "_hits", lambda ar, tl="": ["DODa: something"])
+    monkeypatch.setattr(evidence, "_hits", lambda ar, tl="", v=None: ["DODa: something"])
     got = evidence.lookup([{"ar": "مَثَّلَ", "variety": "fusha"}, {"ar": "بزاف", "variety": "darija"},
                            {"ar": "زَرْزُور", "variety": "fusha"}], Store(tmp_path / "t.db"))
     assert got[0]["hits"][0].startswith("fake (fake-msa) readings: مَثَّلَ verb, root م.ث.ل")
