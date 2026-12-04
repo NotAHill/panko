@@ -227,6 +227,13 @@ def test_overview_and_meta(env):
     m = c.get("/api/meta").json()
     assert m["config"], m
     assert m["config"] and any(v["name"] == "darija" for v in m["varieties"])
+    assert m["help"]["new_issue"].endswith("/issues/new") and "demo" in m["help"]
+
+
+def test_the_help_page_links_to_the_demo_when_there_is_one(env, monkeypatch):
+    c, _, _ = env
+    monkeypatch.setenv("PANKO_DEMO_URL", "https://example.org/panko-demo")
+    assert c.get("/api/meta").json()["help"]["demo"] == "https://example.org/panko-demo"
 
 
 # ---- card design, picture choices, voices, tags
@@ -389,6 +396,8 @@ def test_a_second_source_with_the_same_title_keeps_the_first(env):
     assert "llm_ready" in c.get("/api/sources/lesson-1").json()
     r = c.post("/api/sources", json={"path": str(tmp), "title": "a folder"}, headers=H)
     assert r.status_code == 400 and "photos of pages" in r.json()["error"]
+    r = c.post("/api/sources", json={"path": str(a), "title": "A deck", "variety": "no-such"}, headers=H)
+    assert r.status_code == 400 and "no variety 'no-such'" in r.json()["error"]     # what it teaches reaches add_source
 
 
 def test_setup_needs_a_language(env):

@@ -5,6 +5,9 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Help and the demo (2026-12-04):** the hub's help page (how-tos, the tour, report a problem) and a demo video
+  slot on the front door's sign-in and install pages (`demo.mp4` in its data folder, or `PANKO_DEMO_URL`). Next:
+  record the demo on a fresh Panko (`hub-fresh`), then put it on the server or set `help.DEMO`.
 - **Recording lessons (2026-12-03):** `panko record` / the hub's "● record a lesson" (sources page) saves the call's
   sound and your microphone as two aligned files in `data/recordings/` and adds them as a lesson source; next,
   `work transcribe`. Mac only (`uv sync --extra record`); macOS asks once for Microphone and Screen & System Audio

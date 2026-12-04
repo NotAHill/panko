@@ -50,6 +50,7 @@ td button { padding:3px 8px; font-size:12px; }
 code, .link-out { word-break: break-all; background:var(--field); border:1px solid var(--line); border-radius:4px;
   padding:2px 6px; }
 .link-out { display:block; padding:10px; margin-top:8px; user-select:all; }
+video { display:block; width:100%; border-radius:6px; background:#000; }
 @media (max-width: 560px) { .wide { display:none; } }
 """
 

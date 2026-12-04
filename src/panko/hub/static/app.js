@@ -50,6 +50,7 @@ const ICON = {
 ICON.design = '<path d="M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.9-9-7.9z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>';
 ICON.examples = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>';
 ICON.voices = '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>';
+ICON.help = '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>';
 ICON.play = '<path d="M7 4v16l13-8z"/>';
 ICON.stop = '<rect x="6" y="6" width="12" height="12" rx="1"/>';
 const icon = name => new Raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name] || ''}</svg>`);
@@ -281,6 +282,7 @@ const COMMANDS = [
   ['/collect', 'save the answers of finished batches', () => startJob('/llm/collect')],
   ['/jobs', 'background steps and their logs', () => go('#/jobs')],
   ['/setup', 'config and chat mode', () => go('#/setup')],
+  ['/help', 'how-tos, the demo, and where to report a problem', () => go('#/help')],
   ['/tour', 'a walk through the hub', () => tour()],
   ['/theme', 'light or dark', () => toggleTheme()],
   ['/keys', 'keyboard shortcuts', () => keysHelp()],
@@ -326,7 +328,7 @@ function palette(initial = '') {
 
 function keysHelp() {
   const rows = [['/', 'commands and search'], ['g o', 'overview'], ['g i', 'inbox'], ['g c', 'cards'], ['g s', 'sources'],
-    ['g k', 'checks'], ['g p', 'pictures'], ['g e', 'examples'], ['g d', 'card design'], ['g v', 'voices'], ['g y', 'sync'], ['g u', 'usage'], ['g j', 'jobs'], ['g ,', 'setup'], ['t', 'light or dark'],
+    ['g k', 'checks'], ['g p', 'pictures'], ['g e', 'examples'], ['g d', 'card design'], ['g v', 'voices'], ['g y', 'sync'], ['g u', 'usage'], ['g j', 'jobs'], ['g ,', 'setup'], ['g h', 'help'], ['t', 'light or dark'],
     ['j k ↑ ↓', 'move in a list'], ['enter', 'open the card'], ['x', 'select'], ['shift click', 'select a range'], ['a', 'activate'], ['r', 'reject'],
     ['u', 'back to the inbox'], ['e', 'edit'], ['space', 'flip the card'], ['[ ]', 'other card of the note'], ['s', 'search'],
     ['n p', 'next or previous page'], ['⌘ enter', 'save an edit'], ['esc', 'close, clear']];
@@ -347,7 +349,7 @@ const theme = () => document.documentElement.dataset.theme || (matchMedia('(pref
 
 // ---- frame: nav, status line, jobs polling -----------------------------------------------------------------------
 const NAV = ['learn', ['overview', 'o'], ['inbox', 'i'], ['cards', 'c'], ['sources', 's'], ['library', 'l'], 'tools', ['checks', 'k'], ['pictures', 'p'], ['examples', 'e'],
-  ['sync', 'y'], 'your cards', ['design', 'd'], ['voices', 'v'], 'system', ['usage', 'u'], ['jobs', 'j'], ['setup', ',']];
+  ['sync', 'y'], 'your cards', ['design', 'd'], ['voices', 'v'], 'system', ['usage', 'u'], ['jobs', 'j'], ['setup', ','], ['help', 'h']];
 
 function navName() {
   const r = S.route;
@@ -465,7 +467,7 @@ function parseHash() {
 }
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 
-const NO_CONFIG = new Set(['setup', 'overview', 'jobs']);
+const NO_CONFIG = new Set(['setup', 'overview', 'jobs', 'help']);
 const needsSetup = el => put(el, html`<div class="page-h"><h1>${S.route.name}</h1></div>
   <section class="box accent"><div class="t">set up Panko first</div><p class="muted-p">This page needs to know which language you're learning.
   It takes a minute: pick your language and Panko writes a config file you can change later.</p>
@@ -1232,6 +1234,7 @@ function addForm() {
       <label class="f wide" data-for="deck" hidden><span>deck name, as Anki shows it <span class="faint">(Anki open; read only, nothing in it changes)</span></span><input id="s-deck" placeholder="Darija"></label>
       <label class="f"><span>title</span><input id="s-title" placeholder="Lesson 3: at the market"></label>
       <label class="f"><span>kind</span><select id="s-kind">${KINDS.map(k => html`<option>${k}</option>`)}</select></label>
+      ${(S.meta.varieties || []).length > 1 ? html`<label class="f"><span title="a Fusha deck in a Darija Panko: its words become Fusha cards">teaches</span><select id="s-variety">${S.meta.varieties.map((v, i) => html`<option value="${i ? v.name : ''}">${v.title}</option>`)}</select></label>` : ''}
       <label class="f"><span>date</span><input id="s-date" type="date"></label>
       <label class="f"><span title="your teacher high, a shared deck low">trust <span class="faint">0–100</span></span><input id="s-trust" type="number" min="0" max="100" value="70"></label>
       <details class="wide"><summary>more: pages of a PDF, people in a recording</summary><div class="form mt">
@@ -1267,7 +1270,7 @@ function addForm() {
     const val = id => $(id).value.trim();
     const body = { title: val('#s-title'), kind: val('#s-kind'), date: val('#s-date'), trust: +val('#s-trust') || 70,
       first_page: +val('#s-first') || 1, last_page: +val('#s-last') || 0, page_offset: +val('#s-offset') || 0,
-      speakers: val('#s-speakers'), learner: val('#s-learner'), transcript: val('#s-transcript') };
+      speakers: val('#s-speakers'), learner: val('#s-learner'), transcript: val('#s-transcript'), variety: $('#s-variety')?.value || '' };
     if (!body.title) return put(msg, html`<span class="bad">give it a title</span>`);
     $('#s-go').disabled = true;
     try {
@@ -1923,6 +1926,60 @@ VIEWS.usage = async el => {
   actions(el, { collect: () => startJob('/llm/collect', {}, () => VIEWS.usage(el)) });
 };
 
+// ---- help ---------------------------------------------------------------------------------------------------------
+const safeUrl = u => /^(https?:\/\/|\/(?!\/))/i.test(u || '') ? u : '';
+const HOWTO = [
+  ['add something to learn from', hosted => html`<p>On <a href="#/sources">sources</a>, add a PDF, photos of pages, a
+    transcript or an Anki deck you already have${hosted ? '' : ', or record a lesson on this Mac'}. Panko splits it into
+    short units. Then it needs reading: by your own Claude in chat (free with your Claude plan) or by the API with your
+    key (priced first, and nothing is spent until you say yes).</p>`],
+  ['read a source with your own Claude', hosted => html`<p>Connect Panko to Claude once in <a href="#/setup">setup →
+    chat mode</a>${hosted ? ' (Claude on the web, desktop or phone)' : ' (Claude\'s desktop app or Claude Code)'}. Then
+    ask Claude: “read my newest source with Panko”. It reads each unit, checks every word against the references and
+    sends the results back here. They wait in the inbox.</p>`],
+  ['go through the inbox', () => html`<p>New words wait in the <a href="#/inbox">inbox</a>. Open one to see the card
+    it would make, where it came from and how it was checked. Activate it (<kbd>a</kbd>) to send it to Anki at the next
+    sync, reject it (<kbd>r</kbd>) to keep it out for good, or edit it (<kbd>e</kbd>) first. Select several with
+    <kbd>x</kbd> to do them together.</p>`],
+  ['get cards into Anki', hosted => html`<p>On <a href="#/sync">sync</a>, check what a sync would change first: it's
+    free and changes nothing. Then send. ${hosted
+      ? html`Anki gets them through the Panko sync add-on: install it, then pair it with a code from your <a href="/host/account">account</a>.`
+      : 'The sync page says how to connect Anki on this computer.'}
+    Your review history and your own notes in Anki are never touched.</p>`],
+  ['pictures and example sentences', () => html`<p><a href="#/pictures">Pictures</a> finds real photos for cards
+    without one and lets you pick; a drawing is made only when no photo fits. <a href="#/examples">Examples</a> writes
+    a sentence for words that don't have one. Both work with your Claude in chat for free.</p>`],
+  ['change how cards look', () => html`<p><a href="#/design">Design</a> chooses what the back of a card shows and in
+    what order, with a preview beside it. <a href="#/voices">Voices</a> picks who reads your cards aloud. Changing the
+    design never changes your cards' contents or your reviews.</p>`],
+  ['share a deck with a friend', () => html`<p>On <a href="#/sync">sync</a>, make an .apkg of your active cards: with
+    pictures and audio, without your review history or anything personal. Ready-made decks from others are in the
+    <a href="#/library">library</a>.</p>`],
+  ['what costs money', () => html`<p>Reading and checking with your own Claude in chat costs nothing beyond your plan.
+    Audio, reading by API and drawings use your own keys; each is priced before it runs and waits for your yes.
+    <a href="#/usage">Usage</a> shows what has been spent.</p>`],
+];
+
+VIEWS.help = async el => {
+  const h = S.meta.help || {}, hosted = !!S.meta.hosted, demo = safeUrl(h.demo);
+  put(el, html`<div class="page-h"><h1>help</h1><span class="sub">how Panko works, and where to ask</span></div>
+    <section class="box"><div class="t">start here</div>
+      <div class="acts"><button class="pri" data-a="tour">show me around</button>
+        ${demo ? html`<a class="btn" href="${demo}" target="_blank" rel="noopener">▶ watch the demo</a>` : ''}
+        <button data-a="keys">keyboard shortcuts</button></div>
+      <p class="muted-p mt-s">The tour takes about a minute. Every box in the hub has a <b>?</b> beside its title: hover it to see what the box shows. Press <kbd>/</kbd> anywhere to search your cards or run a command.</p></section>
+    <section class="box"><div class="t">how do I…</div>
+      ${HOWTO.map(([q, a]) => html`<details><summary>${q}</summary>${a(hosted)}</details>`)}</section>
+    <section class="box"><div class="t">something wrong?</div>
+      <p class="muted-p">A step that failed keeps its log on <a href="#/jobs">jobs</a>: it usually says what went wrong and what to do.
+        In chat mode you can also ask your Claude: it knows how Panko works.</p>
+      <div class="acts"><a class="btn" href="${safeUrl(h.new_issue)}" target="_blank" rel="noopener">report a problem</a>
+        ${hosted ? html`<span class="dim">or tell whoever runs this Panko</span>` : ''}</div>
+      <p class="faint mt-s">Say what you did, what you expected and what happened, and paste the job's log if there is one. Your report is public: leave out keys, passwords and your own cards.
+        ${h.version ? html`This is Panko ${h.version}.` : ''}</p></section>`);
+  actions(el, { tour: () => tour(), keys: () => keysHelp() });
+};
+
 // ---- jobs ---------------------------------------------------------------------------------------------------------
 VIEWS.jobs = async (el, r) => {
   if (r.args[0]) return jobView(el, r.args[0]);
@@ -2485,6 +2542,7 @@ const TOUR = [
   ['#/voices', '.page-h', 'voices', 'Listen to voices and choose the ones that read your cards.'],
   ['#/sync', '[data-a=plan]', 'sync', 'Check what a sync would change, for free, then send your active cards to Anki.'],
   ['#/sync', '#share', 'share as a file', 'Make an .apkg of your active cards for a friend: pictures and audio, no review history and nothing personal.'],
+  ['#/help', '.page-h', 'help', 'How to do each step, the demo video, and where to report a problem.'],
   ['', '#cmd-btn', 'commands', 'Press / anywhere to search your cards or run a command. That is the tour.'],
 ];
 function tourDone() { try { localStorage.setItem('panko-tour-done', '1'); } catch (e) { /* private window */ } }

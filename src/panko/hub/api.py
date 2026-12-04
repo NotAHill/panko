@@ -217,11 +217,11 @@ def _presets() -> list[dict]:
 
 @api("GET", "/meta")
 def meta(req: Req):
-    from panko import lang, setup
+    from panko import help, lang, setup
     from panko.config import ROOT, hosted
     if not _config_ready():
         return {"config": False, "root": _shown(ROOT), "presets": _presets(), "defaults": setup.DEFAULTS,
-                "profiles": [] if hosted() else setup.anki_profiles(), "hosted": hosted()}
+                "profiles": [] if hosted() else setup.anki_profiles(), "hosted": hosted(), "help": help.links()}
     from panko.cards import build
     from panko.config import deck, settings
     s = settings()
@@ -233,7 +233,7 @@ def meta(req: Req):
     except Exception:  # an analyser that can't load must not stop the hub
         pass
     return {"config": True, "root": _shown(ROOT), "config_path": _shown(setup.CONFIG), "hosted": hosted(),
-            "language": L.get("language", ""),
+            "help": help.links(), "language": L.get("language", ""),
             "gloss_language": L.get("gloss_language", "English"), "romanised": lang.romanised(),
             "regions": L.get("regions", []), "topics": L.get("topics", []),
             "varieties": [{"name": v, "title": v.title(), "script": lang.label(v), "rtl": lang.is_rtl(v),
@@ -482,7 +482,7 @@ def add_source(req: Req):
     extra = dict(page_offset=int(b.get("page_offset") or 0), first=int(b.get("first_page") or 1),
                  last=int(b.get("last_page") or 0), tracks=[t for t in b.get("tracks", []) if t],
                  speakers=[x.strip() for x in (b.get("speakers") or "").split(",") if x.strip()],
-                 learner=b.get("learner", ""), transcript=b.get("transcript", ""))
+                 learner=b.get("learner", ""), transcript=b.get("transcript", ""), variety=b.get("variety", ""))
     if b.get("deck"):
         _local_only("exporting a deck from Anki")
 
@@ -491,7 +491,8 @@ def add_source(req: Req):
             path = work.WORK / "decks" / f"{work.slug(b['deck'])}.json"
             d = export_deck(b["deck"], path)
             job.say(f"exported {len(d['notes'])} notes ({sum(n['studied'] for n in d['notes'])} studied)")
-            s = work.add_source(str(path), kind or "deck", title, opts["sid"], opts["date"], opts["trust"])
+            s = work.add_source(str(path), kind or "deck", title, opts["sid"], opts["date"], opts["trust"],
+                                variety=extra["variety"])
             return {"id": s["id"], "units": len(s["units"])}
         return _start("add-deck", f"Export deck {b['deck']}", run)
     if not b.get("path"):

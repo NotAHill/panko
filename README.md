@@ -15,16 +15,26 @@ already have are recognised, so a second book only adds what's new.
 - **Where it's at:** [docs/ROADMAP.md](docs/ROADMAP.md)
 - **Why:** [docs/DECISIONS.md](docs/DECISIONS.md)
 - **Card design:** [docs/SPEC-note-types.md](docs/SPEC-note-types.md)
+- **Ready-made decks:** [NotAHill/panko-decks](https://github.com/NotAHill/panko-decks)
+
+There are two ways to have it. **On your own computer** (below): free, your cards stay in a folder of your own.
+**On a hosted Panko**, if someone who runs one invites you: the same hub in your browser, nothing to install, and
+your Claude on the web or your phone can do the reading. Running one for others is in [deploy/](deploy/README.md).
 
 ## What you need
-- Python 3.12+ and [uv](https://docs.astral.sh/uv/). Poppler for PDFs, ffmpeg for recordings.
-- Anki desktop with the [Anki MCP Server add-on](https://ankiweb.net/shared/info/124672614). Panko pushes cards
-  through it while Anki is open.
-- Someone to do the reading, in one of two modes:
+- [uv](https://docs.astral.sh/uv/), which brings its own Python (3.12+). Poppler for PDFs, ffmpeg for recordings.
+- Anki desktop with the **Panko sync add-on**, downloaded from the hub's sync page: it pulls your cards in and
+  updates them in place. (The [Anki MCP Server add-on](https://ankiweb.net/shared/info/124672614) still works for
+  `panko sync` from the terminal.)
+- Someone to do the reading, in one of three ways:
   - **Chat mode:** your own Claude (Desktop or Code) reads the pages through Panko's MCP server. No API key is
-    needed, and there's nothing to pay beyond your Claude plan.
-  - **API mode:** Panko calls the language model itself. You need an Anthropic (or OpenAI) key. It's good for big
-    sources, and half price with `--batch`.
+    needed, and there's nothing to pay beyond your Claude plan. The hub's setup page offers a one-click Claude
+    Desktop extension.
+  - **Your Claude plan:** Panko's own buttons (read a source, choose pictures, write examples) run through your
+    signed-in Claude Code (`claude -p`), so nothing is paid per word. Turn it on in the hub's setup page.
+  - **API mode:** Panko calls the language model itself with your Anthropic or OpenAI key, or a local model
+    (Ollama, LM Studio) or OpenRouter. It's good for big sources, and half price with `--batch`. Every paid step
+    shows its price first and waits for your yes.
 - Optional keys in `.env`: ElevenLabs for audio and speech-to-text, Pexels or Pixabay for more photos, OpenAI for drawings when no
   photo fits.
 
@@ -39,6 +49,8 @@ uv tool install pankohub     # the command is `panko`; or: uv sync --all-extras 
 ```bash
 panko hub           # opens in your browser; the setup asks your language and writes the config
 ```
+
+The hub's **help** page (`g h`, or the sidebar) has a how-to for each step, a tour, and where to report a problem.
 
 Or from the terminal, `panko init` asks the same questions (language, script, varieties, gloss language, deck
 names, Anki profile). `panko init --here`, or `PANKO_HOME=DIR`, keeps the folder somewhere else. Update with
@@ -91,6 +103,19 @@ panko work add lesson-12.m4a --kind lesson --title "Lesson 12" --speakers teache
 ```bash
 panko work transcribe lesson-12 --estimate   # minutes of audio it would send; drop --estimate to run it
 ```
+
+On a Mac, Panko can record the lesson itself: the call's sound (Zoom, Meet, WhatsApp, a browser) and your microphone
+as two files that stay in line, so the teacher's voice is never mixed with yours. Stopping adds them as a lesson
+source. It needs `uv tool install "pankohub[record]"` and, once, macOS's Microphone and Screen & System Audio
+Recording permissions for the app Panko runs in. Words the teacher says that your microphone also picked up are
+dropped when the two transcripts are merged.
+
+```bash
+panko record --title "Lesson 13"    # Ctrl-C stops and saves; the hub's sources page has "● record a lesson"
+```
+
+A deck that teaches another variety than your main one (a Fusha deck in a Darija Panko) says so with `--variety
+fusha` (in the hub: **teaches** on the add-a-source form), and its words become cards of that variety.
 
 The source is split into units: one per page, photo, stretch of transcript, 25 deck rows or three minutes of a recording. `panko work status` shows where
 you are.
@@ -167,11 +192,11 @@ Cards go to the decks named in `[anki.decks]`. Panko never writes the card's own
 
 ### The hub: all of it in your browser
 ```bash
-panko hub                 # installed with the hub extra above
+panko hub
 ```
 
 A local dashboard in a terminal style: what needs doing, your sources (upload a PDF, page photos, a transcript, a
-recording, or name an Anki deck) and their units, the inbox with each card previewed as Anki will show it (front and
+recording, name an Anki deck, or record a lesson) and their units, ready-made decks from the library, the inbox with each card previewed as Anki will show it (front and
 back, every card of the note, pictures and audio), editing, the free tool checks, gloss clashes, pictures, what a
 sync would change, spend by day and task, and the log of every background step. Paid steps always show an estimate
 first and ask, with a budget, like a terminal permission prompt. Keyboard first: `/` for commands, `g` then a letter
@@ -182,7 +207,8 @@ to four sections of your own (a mnemonic, a culture note), and sets sizes and fo
 Anki on a normal sync. **Pictures** (on the same page) picks the photo sources and whether Panko may draw a picture
 when no photo fits; any card can ask for a photo, a drawing or none. **Voices** lets you listen to ElevenLabs voices
 for your language and accent and choose the ones that read your cards. These choices are saved in
-`config/hub.toml`, on top of `config/panko.toml`. "Show me around" in the sidebar walks through it all.
+`config/hub.toml`, on top of `config/panko.toml`. "Show me around" in the sidebar walks through it all, and
+**help** has a how-to for each step.
 
 It only answers on this computer (127.0.0.1), and only through the link it prints: the link carries a one-time key.
 
@@ -198,6 +224,12 @@ Everything personal is in `config/panko.toml`:
   Reorder them freely.
 
 The prompts in `src/panko/prompts/` read these values and contain nothing personal.
+
+## Help
+The hub's help page first: how to do each step, and every box has a **?** beside its title. A step that failed
+keeps its log on the jobs page. In chat mode your Claude knows how Panko works, so ask it. Something broken, or a
+wrong card in a library deck? [Open an issue](https://github.com/NotAHill/panko/issues) with what you did and what
+happened (it's public: leave out keys and your own cards).
 
 ## Licence
 Panko is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You can use, change and

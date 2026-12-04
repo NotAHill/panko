@@ -87,6 +87,23 @@ def test_without_an_account_the_sign_in_page_offers_panko_on_your_own_computer(d
     assert "manifest.json" in zipfile.ZipFile(io.BytesIO(x.content)).namelist()
 
 
+def test_the_demo_shows_on_the_sign_in_and_install_pages_once_there_is_one(data, monkeypatch):
+    monkeypatch.delenv("PANKO_DEMO_URL", raising=False)
+    c = client(host_app.app(data))
+    assert "demo" not in c.get("/host/login").text and c.get("/host/demo.mp4").status_code == 404
+    monkeypatch.setenv("PANKO_DEMO_URL", "https://example.org/panko-demo")      # a video elsewhere: a link
+    assert 'href="https://example.org/panko-demo"' in c.get("/host/login").text
+    monkeypatch.setenv("PANKO_DEMO_URL", "javascript:alert(1)")
+    assert "javascript:" not in c.get("/host/login").text
+    (data / "demo.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")              # its own file wins: shown, for anyone
+    for path in ("/host/login", "/host/install"):
+        assert '<video controls preload="metadata" src="/host/demo.mp4">' in c.get(path).text
+    r = c.get("/host/demo.mp4")
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"
+    from panko.host.pankos import Pankos
+    assert Pankos(data).env("u1", "s", None)["PANKO_DEMO_URL"] == "/host/demo.mp4"   # each Panko's help page links it
+
+
 def test_sign_in_needs_an_account_and_this_sites_own_form(data):
     a = host_app.app(data)
     c = client(a)

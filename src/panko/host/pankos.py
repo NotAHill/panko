@@ -22,8 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # from the front door's own environment into each user's Panko: the server's tools and its shared photo keys
-PASS_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "PANKO_CAMEL_PYTHON", "CAMELTOOLS_DATA", "SSL_CERT_FILE")
+PASS_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "PANKO_CAMEL_PYTHON", "CAMELTOOLS_DATA", "SSL_CERT_FILE", "PANKO_DEMO_URL")
 SHARED_PREFIX = "PANKO_DEFAULT_"
+DEMO_FILE = "demo.mp4"          # a demo video the front door serves itself, in its data folder
 START_TIMEOUT = 30
 
 
@@ -67,6 +68,8 @@ class Pankos:
             env["PANKO_HOST_URL"] = self.base_url
         if self.pool_url:
             env["PANKO_POOL_URL"] = self.pool_url
+        if (self.data / DEMO_FILE).is_file():    # the front door's own demo video wins (its help page links to it)
+            env["PANKO_DEMO_URL"] = "/host/" + DEMO_FILE
         return env
 
     def alive(self, uid: str) -> Running | None:

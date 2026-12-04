@@ -27,10 +27,11 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from panko import help
 from panko.host import oauth
 from panko.host.oauth import OAuth, OAuthError
 from panko.host.pages import ago, e, page, quota_line
-from panko.host.pankos import Pankos
+from panko.host.pankos import DEMO_FILE, Pankos
 from panko.host.pool import Pool
 from panko.host.store import HostStore
 from panko.host.watch import Watch, checks
@@ -165,7 +166,7 @@ def app(data: Path | str, **opts) -> Starlette:
             <label for="p">password</label><input id="p" type="password" name="password" autocomplete="current-password" required>
             <div class="acts"><button class="pri">sign in</button></div></form>
             <p class="faint">No account? <a href="/host/install">Run Panko on your own computer</a> instead: free, no
-            sign-up, your cards stay with you.</p>""", narrow=True, status=status)
+            sign-up, your cards stay with you.</p>{demo_box()}""", narrow=True, status=status)
 
     async def logout(req: Request):
         if not same_site(req):
@@ -220,8 +221,8 @@ def app(data: Path | str, **opts) -> Starlette:
     async def install(req: Request):
         """For people without an account (or who'd rather not have one): Panko on their own computer."""
         from panko import INSTALL, SOURCE, UPGRADE
-        return page("on your own computer", INSTALL_PAGE.format(install=e(INSTALL), upgrade=e(UPGRADE),
-                                                                source=e(SOURCE)), user=door.user(req))
+        return page("on your own computer", INSTALL_PAGE.format(install=e(INSTALL), upgrade=e(UPGRADE), source=e(SOURCE),
+                                                                demo=demo_box()), user=door.user(req))
 
     async def extension(req: Request):
         """Chat mode as a Claude Desktop extension, for Panko on your own computer (~/Panko by default)."""
@@ -486,6 +487,22 @@ def app(data: Path | str, **opts) -> Starlette:
         if not admin_only(req) or not x:
             return page("admin", '<p class="err">Not allowed.</p>', status=403)
         return await export_zip(x)
+
+    async def demo(req: Request):
+        """The demo video, for anyone (the sign-in and install pages show it): `demo.mp4` in the data folder."""
+        f = door.data / DEMO_FILE
+        if not f.is_file():
+            return Response("no demo here", 404)
+        return FileResponse(f, media_type="video/mp4", headers={"Cache-Control": "max-age=3600"})
+
+    def demo_box() -> str:
+        if (door.data / DEMO_FILE).is_file():
+            return ('<section class="box"><div class="t">see it first</div><video controls preload="metadata" '
+                    f'src="/host/{DEMO_FILE}"></video></section>')
+        url = help.demo_url()
+        if url.startswith(("https://", "http://")):
+            return f'<p><a class="btn" href="{e(url)}" target="_blank" rel="noopener">▶ watch the demo</a></p>'
+        return ""
 
     async def logo(req: Request):
         return FileResponse(LOGO, media_type="image/svg+xml", headers={"Cache-Control": "max-age=86400"})
@@ -783,6 +800,7 @@ def app(data: Path | str, **opts) -> Starlette:
               Route("/host/admin/withdraw/{n:int}", admin_withdraw, methods=["POST"]),
               Route("/host/admin/user/{uid}", admin_user, methods=["GET", "POST"]),
               Route("/host/admin/export/{uid}", admin_export), Route("/host/logo.svg", logo),
+              Route("/host/" + DEMO_FILE, demo),
               Route("/host/health", health),
               Route("/host/account/connection/{gid}", end_connection, methods=["POST"]),
               Route("/host/account/anki", account_device, methods=["POST"]),
@@ -806,6 +824,7 @@ INSTALL_PAGE = """<h1>Panko on your own computer</h1>
 <p class="muted">No account, no sign-up: Panko runs on your computer and keeps your cards in a folder of your own
 (<code>Panko</code> in your home folder). It's the same Panko: sources, checks, pictures, your card design, and the
 Anki add-on.</p>
+{demo}
 <section class="box"><div class="t">what's different from an account here</div>
 <p>· The paid steps (audio, reading sources by API, drawings) use your own keys, added in Panko's setup. Chat mode,
 where your Claude does the reading, costs nothing beyond your Claude plan.</p>

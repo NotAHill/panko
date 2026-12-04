@@ -746,3 +746,18 @@ report says so. (5) Cards in a filtered deck (a custom study session) are sent h
 `panko sync` (with its `--dry-run` estimate) makes the rest. Also: `decide` settles several held items of one unit
 one by one. The learner's two-word old deck lemon/orange rows were left out by hand (the deck's ليمون is lemon, the
 learner's is orange).
+
+## Help inside the hub, and a demo video on the front door (2026-12-04)
+People using Panko had the tour, the ? beside each box and the shortcuts list, and nowhere to look up how to do a
+step or to say something is broken. The hub now has a help page (sidebar, `g h`, `/help`, the last tour stop, and
+it works before setup): the tour and shortcuts, short how-tos for each step (worded for a hosted Panko or one on
+your own computer), and "something wrong?": the job log first, then your own Claude in chat mode, then a GitHub issue
+(public: the page says to leave out keys and your own cards). The demo is a short screen recording from an empty
+Panko to cards in Anki, recorded on a fresh folder, never the learner's own (it would show their sources). Where it
+comes from is one place, `panko/help.py`: `PANKO_DEMO_URL`, else `help.DEMO` once a video is published. A front
+door can serve one itself: `demo.mp4` in its data folder is played on the sign-in and install pages (same origin, so
+the pages' `default-src 'self'` holds and nothing third-party loads before sign-in) and passed to each hosted Panko's
+help page; a video elsewhere is only linked, opening in a new tab. A live demo account people could click through
+was left for later: shared data, nightly resets and abuse limits for a page most people watch once.
+The hub's add-a-source form also gained **teaches** (shown when a Panko has more than one variety), the hub's way of
+saying what `work add --variety` says: before, a Fusha deck added from the hub came in as Darija.
