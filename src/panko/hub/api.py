@@ -470,6 +470,20 @@ def unit_image(req: Req):
     return FileResponse(p["image"])
 
 
+@api("GET", "/anki/decks")
+def anki_decks(req: Req):
+    """The decks in your Anki, read from a copy of its files (no add-on, nothing in Anki changes)."""
+    from panko.anki import local
+    from panko.setup import anki_profiles
+    why = local.why_not()
+    if why:
+        return {"available": False, "why": why, "decks": []}
+    profile = req.query.get("profile", "")
+    c = local.collection(profile)
+    return {"available": True, "why": "", "profile": c.parent.name if c else profile, "profiles": anki_profiles(),
+            "decks": local.decks(profile)}
+
+
 @api("POST", "/sources")
 def add_source(req: Req):
     """Register a source by path (`path`), or export an Anki deck (`deck`, a job: Anki must be open)."""
@@ -488,17 +502,21 @@ def add_source(req: Req):
                  speakers=[x.strip() for x in (b.get("speakers") or "").split(",") if x.strip()],
                  learner=b.get("learner", ""), transcript=b.get("transcript", ""), variety=b.get("variety", ""))
     if b.get("deck"):
-        _local_only("exporting a deck from Anki")
+        _local_only("reading a deck from Anki")
 
         def run(job: Job):
-            from panko.anki.export import export_deck
-            path = work.WORK / "decks" / f"{work.slug(b['deck'])}.json"
-            d = export_deck(b["deck"], path)
-            job.say(f"exported {len(d['notes'])} notes ({sum(n['studied'] for n in d['notes'])} studied)")
+            from panko.anki import local
+            if local.collection(b.get("profile", "")):        # Anki's own files: no add-on, Anki open or not
+                path, d = local.to_json(b["deck"], work.WORK / "decks", b.get("profile", ""))
+            else:                                              # no Anki folder here: the MCP add-on, if it's set up
+                from panko.anki.export import export_deck
+                path = work.WORK / "decks" / f"{work.slug(b['deck'])}.json"
+                d = export_deck(b["deck"], path)
+            job.say(f"read {len(d['notes'])} notes ({sum(n['studied'] for n in d['notes'])} studied)")
             s = work.add_source(str(path), kind or "deck", title, opts["sid"], opts["date"], opts["trust"],
                                 variety=extra["variety"])
             return {"id": s["id"], "units": len(s["units"])}
-        return _start("add-deck", f"Export deck {b['deck']}", run)
+        return _start("add-deck", f"Read deck {b['deck']}", run)
     if not b.get("path"):
         raise ValueError("give a file or folder")
     try:

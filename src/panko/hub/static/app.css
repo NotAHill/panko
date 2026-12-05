@@ -376,6 +376,12 @@ a.tile:hover { text-decoration: none; border-color: color-mix(in srgb, var(--acc
 .unit-view .layer details > summary { cursor: pointer; color: var(--dim); font-size: var(--fs-s); margin-bottom: 8px; }
 .drop { border: 1.5px dashed var(--line); border-radius: var(--r); padding: 26px 18px; text-align: center; color: var(--dim); background: var(--field);
   transition: border-color .12s, background .12s, color .12s; }
+.anki-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.anki-h > span:first-child { color: var(--fg); font-weight: 700; }
+.decks { list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow: hidden auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--field); }
+.decks button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: transparent; padding: 5px 10px; border-radius: var(--r-xs); color: var(--fg); text-align: left; }
+.decks button:hover { background: var(--hover); }
+.decks button.on { background: var(--sel); box-shadow: inset 2px 0 var(--accent); }
 .drop.over { border-color: var(--accent); color: var(--accent); background: var(--sel); }
 .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 3ch 1fr; gap: 8px; color: var(--dim); }

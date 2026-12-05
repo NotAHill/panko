@@ -80,3 +80,57 @@ def test_says_what_to_do_with_the_wrong_file(tmp_path):
         z.writestr("media", "{}")
     with pytest.raises(unpack.NotADeck, match="no Anki collection"):
         unpack.read(tmp_path / "empty.apkg")
+
+
+# ---- your own Anki, read from a copy of its files (panko.anki.local) ------------------------------------------------
+
+@pytest.fixture
+def open_anki(tmp_path, monkeypatch):
+    """A profile folder like Anki's, its collection held open (and locked) the way a running Anki holds it."""
+    from panko import config
+    folder = tmp_path / "Anki2"
+    (folder / "Me").mkdir(parents=True)
+    col = Collection(str(folder / "Me" / "collection.anki2"))
+    basic = col.models.by_name("Basic")
+    for front, back, deck in [("خبز", "bread", "Darija::Food"), ("ماء", "water", "Darija::Food"),
+                              ("كلا", "to eat", "Darija::Verbs"), ("hola", "hello", "Spanish")]:
+        n = col.new_note(basic)
+        n["Front"], n["Back"] = front, back
+        col.add_note(n, col.decks.id(deck))
+    card = col.get_card(col.find_cards("Front:كلا")[0])
+    card.type, card.queue, card.reps, card.ivl, card.due = 2, 2, 3, 4, col.sched.today + 4
+    col.update_card(card)
+    monkeypatch.setattr(config, "anki_folder", lambda: folder)
+    monkeypatch.setattr(config, "anki", lambda: {"profile": "User 1", "collection": "", "decks": {}})
+    monkeypatch.setattr(config, "ROOT", tmp_path / "panko")
+    yield col
+    col.close()
+
+
+def test_lists_and_reads_decks_while_anki_has_them_open(open_anki):
+    import hashlib
+
+    from panko.anki import local
+    path = local.collection()
+    assert path.parent.name == "Me"           # the configured profile doesn't exist: the one that does
+    before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in path.parent.glob("collection.anki2*")}
+    ds = {d["name"]: d for d in local.decks()}
+    assert ds["Darija"] == {"name": "Darija", "notes": 3, "studied": 1}     # subdecks counted in their parent
+    assert ds["Darija::Food"]["notes"] == 2 and ds["Spanish"]["notes"] == 1
+    assert "Default" not in ds                                               # no cards in it
+    d = local.deck("Darija")
+    assert d["deck"] == "Darija" and {n["fields"]["Front"] for n in d["notes"]} == {"خبز", "ماء", "كلا"}
+    assert [n["studied"] for n in d["notes"] if n["fields"]["Front"] == "كلا"] == [True]
+    after = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in path.parent.glob("collection.anki2*")}
+    assert after == before                    # Anki's own files are never written
+    with pytest.raises(unpack.NotADeck, match="no deck called"):
+        local.deck("French")
+
+
+def test_no_anki_on_this_computer(tmp_path, monkeypatch):
+    from panko import config
+    from panko.anki import local
+    monkeypatch.setattr(config, "anki_folder", lambda: tmp_path / "nothing")
+    monkeypatch.setattr(config, "anki", lambda: {"profile": "User 1", "collection": "", "decks": {}})
+    monkeypatch.setattr(config, "hosted", lambda: False)
+    assert local.collection() is None and "isn't on this computer" in local.why_not()

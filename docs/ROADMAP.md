@@ -5,10 +5,11 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
-- **Anki decks as a file (2026-12-05):** a deck exported from Anki as an `.apkg` becomes a source (`anki/unpack.py`,
-  new and old package formats): the hub's "add a source → an Anki deck" says how to export it and takes the file; no
-  add-on, works hosted too. Reading straight from Anki over MCP stays, under "or read it straight from Anki". Tried
-  in `hub-newuser`. Not released yet.
+- **Your Anki decks, no add-on (2026-12-05):** on your own computer the hub's "add a source → an Anki deck" lists
+  the decks in your Anki and reads the one you pick from a copy of Anki's files (`anki/local.py`; Anki open or
+  closed, never written). Hosted, or for a deck from elsewhere, an exported `.apkg` (`anki/unpack.py`). The MCP
+  export is only the fallback when there's no Anki folder. Tried in `hub-newuser` against a real collection. Not
+  released yet.
 - **Two-question setup (2026-12-05):** setup asks what you're learning and your language; script, romanisation,
   varieties and decks follow from the name (`setup.guess`, `lang/known.py`), "Arabic" offers which Arabic, the rest is
   under "more". Tried in a brand-new Panko (`hub-newuser` in `.claude/launch.json`). Not released yet.

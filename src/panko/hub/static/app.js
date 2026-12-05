@@ -1224,20 +1224,19 @@ const KINDS = ['lesson', 'teacher-sheet', 'book', 'media', 'deck', 'notes'];
 function addForm() {
   const box = $('#addbox');
   if (box.childElementCount) return $('#s-title')?.focus();
-  let mode = 'upload', files = [];
+  let mode = 'upload', files = [], deck = '', ankiDecks = null;
   put(box, html`<section class="box accent"><div class="t">add a source</div>
     <div class="seg" id="s-mode"><button data-m="upload" class="on">upload files</button><button data-m="path">a path on this computer</button><button data-m="deck">an Anki deck</button></div>
     <div class="form mt">
-      <div class="wide" data-for="deck" hidden><ol class="steps">
+      <div class="wide" data-for="deck" hidden><div id="s-anki"></div>
+        <div id="s-apkg" hidden><ol class="steps">
         <li><span>In Anki, click the <b>⚙</b> next to the deck and choose <b>Export…</b></span></li>
         <li><span>Pick <b>Anki Deck Package (.apkg)</b>. "Include media" can stay off: Panko finds its own pictures and makes its own audio.</span></li>
         <li><span>Click <b>Export</b>, then drop the file below. Nothing in your Anki changes.</span></li></ol>
-        <p class="dim mt-s">Words you've already studied in that deck stay there with their reviews, and Panko makes cards for the rest. To get Panko cards for all of them, untick <b>Include scheduling information</b> when you export.</p></div>
+        <p class="dim mt-s">Words you've already studied in that deck stay there with their reviews, and Panko makes cards for the rest. To get Panko cards for all of them, untick <b>Include scheduling information</b> when you export.</p></div></div>
       <div class="wide" data-for="upload deck"><div class="drop" id="drop"><span id="drop-t">drop your files here</span>, or <button class="link" type="button" id="pick">choose files</button>
         <input type="file" id="files" multiple hidden><div id="picked" class="acc mt-s"></div></div></div>
       <label class="f wide" data-for="path" hidden><span>file or folder</span><input id="s-path" placeholder="~/Documents/lessons/lesson-3.pdf"></label>
-      ${S.meta?.hosted ? '' : html`<details class="wide" data-for="deck" hidden><summary>or read it straight from Anki <span class="faint">(Anki open, with the Anki MCP Server add-on)</span></summary>
-        <label class="f mt-s"><span>deck name, as Anki shows it <span class="faint">(read only, nothing in it changes)</span></span><input id="s-deck" placeholder="Darija"></label></details>`}
       <label class="f"><span>title</span><input id="s-title" placeholder="Lesson 3: at the market"></label>
       <label class="f"><span>kind</span><select id="s-kind">${KINDS.map(k => html`<option>${k}</option>`)}</select></label>
       ${(S.meta.varieties || []).length > 1 ? html`<label class="f"><span title="a Fusha deck in a Darija Panko: its words become Fusha cards">teaches</span><select id="s-variety">${S.meta.varieties.map((v, i) => html`<option value="${i ? v.name : ''}">${v.title}</option>`)}</select></label>` : ''}
@@ -1255,7 +1254,31 @@ function addForm() {
     <div class="acts mt"><button class="pri" id="s-go">add it</button><button data-a="cancel">cancel</button><span id="s-msg" class="dim"></span></div></section>`);
   const show_ = () => {
     $$('[data-for]', box).forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(mode); });
-    $('#drop-t').textContent = mode === 'deck' ? 'drop the .apkg file here' : 'drop your files here';
+    $('#drop-t').textContent = mode !== 'deck' ? 'drop your files here'
+      : ankiDecks?.decks?.length ? 'or drop an .apkg (a deck from another computer, or a shared file)' : 'drop the .apkg file here';
+    if (mode === 'deck' && !ankiDecks) loadDecks();
+  };
+  // the decks in this computer's Anki, read from a copy of its files: no add-on, no export, nothing in Anki changes
+  const loadDecks = async (profile = '') => {
+    put($('#s-anki'), loading('looking in Anki'));
+    try { ankiDecks = await api(`/anki/decks${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`); }
+    catch (e) { ankiDecks = { available: false, why: e.message, decks: [] }; }
+    const a = ankiDecks, list = a.decks || [];
+    $('#s-apkg').hidden = !!list.length;
+    deck = '';
+    put($('#s-anki'), !a.available || !list.length ? html`<p class="dim">${a.available ? 'Your Anki has no decks with cards yet.' : a.why}. You can still bring a deck in as a file:</p>`
+      : html`<div class="anki-h"><span>your decks in Anki</span>${(a.profiles || []).length > 1 ? html`<select id="s-prof">${a.profiles.map(p => html`<option ${p === a.profile ? 'selected' : ''}>${p}</option>`)}</select>` : ''}
+          <span class="faint">read from a copy, nothing in Anki changes</span></div>
+        <ul class="decks">${list.map(d => html`<li><button type="button" data-deck="${d.name}" style="padding-left:${10 + 16 * (d.name.split('::').length - 1)}px">
+          <span>${d.name.split('::').pop()}</span><span class="faint">${plural(d.notes, 'word')}${d.studied ? `, ${d.studied} studied` : ''}</span></button></li>`)}</ul>
+        <p class="dim mt-s">Words you've studied there stay in that deck with their reviews; Panko makes cards for the rest.</p>`);
+    $$('#s-anki [data-deck]').forEach(b => { b.onclick = () => {
+      deck = b.dataset.deck;
+      $$('#s-anki [data-deck]').forEach(x => x.classList.toggle('on', x === b));
+      $('#s-title').value = deck.split('::').pop();
+    }; });
+    if ($('#s-prof')) $('#s-prof').onchange = e => loadDecks(e.target.value);
+    show_();
   };
   $$('#s-mode button', box).forEach(b => { b.onclick = () => { mode = b.dataset.m; $$('#s-mode button', box).forEach(x => x.classList.toggle('on', x === b)); if (mode === 'deck') $('#s-kind').value = 'deck'; show_(); }; });
   const pickFiles = fs => {
@@ -1285,8 +1308,8 @@ function addForm() {
     $('#s-go').disabled = true;
     try {
       if (mode === 'deck' && !files.length) {
-        if (!$('#s-deck')?.value.trim()) throw new Error('drop the .apkg file you exported from Anki');
-        await startJob('/sources', { ...body, deck: val('#s-deck') }, j => { if (j.result?.id) go(`#/sources/${encodeURIComponent(j.result.id)}`); });
+        if (!deck) throw new Error(ankiDecks?.decks?.length ? 'pick one of your decks' : 'drop the .apkg file you exported from Anki');
+        await startJob('/sources', { ...body, deck, profile: ankiDecks?.profile || '' }, j => { if (j.result?.id) go(`#/sources/${encodeURIComponent(j.result.id)}`); });
         box.innerHTML = '';
         return;
       }
@@ -1944,11 +1967,14 @@ const HOWTO = [
     transcript or an Anki deck you already have${hosted ? '' : ', or record a lesson on this Mac'}. Panko splits it into
     short units. Then it needs reading: by your own Claude in chat (free with your Claude plan) or by the API with your
     key (priced first, and nothing is spent until you say yes).</p>`],
-  ['bring in an Anki deck you already have', () => html`<p>In Anki, click the <b>⚙</b> next to the deck, choose
-    <b>Export…</b> and pick <b>Anki Deck Package (.apkg)</b>. On <a href="#/sources">sources</a>, choose <b>add a
-    source → an Anki deck</b> and drop the file. No add-on is needed and your Anki isn't changed. Words you've already
-    studied stay in that deck with their reviews; untick <b>Include scheduling information</b> when you export to get
-    Panko cards for all of them.</p>`],
+  ['bring in an Anki deck you already have', hosted => html`<p>On <a href="#/sources">sources</a>, choose <b>add a
+    source → an Anki deck</b>. ${hosted
+      ? html`In Anki, click the <b>⚙</b> next to the deck, choose <b>Export…</b> and pick <b>Anki Deck Package
+        (.apkg)</b>, then drop the file there. Untick <b>Include scheduling information</b> to get Panko cards for every
+        word.`
+      : html`Panko lists the decks in your Anki on this computer: pick one. No add-on or export is needed, Anki can be
+        open or closed, and nothing in it changes. A deck from somewhere else can come in as an .apkg file.`}
+    Words you've already studied stay in that deck with their reviews; Panko makes cards for the rest.</p>`],
   ['read a source with your own Claude', hosted => html`<p>Connect Panko to Claude once in <a href="#/setup">setup →
     chat mode</a>${hosted ? ' (Claude on the web, desktop or phone)' : ' (Claude\'s desktop app or Claude Code)'}. Then
     ask Claude: “read my newest source with Panko”. It reads each unit, checks every word against the references and

@@ -17,7 +17,7 @@ flowchart TB
         T[Teacher sheets<br/>PDF + notes]:::part
         PC[Peace Corps<br/>book done; recordings ready<br/>to give native clips]:::part
         M[Film / TV clips]:::plan
-        D[Anki decks you have<br/>an exported .apkg, or read<br/>from Anki over MCP]:::built
+        D[Anki decks you have<br/>read from your Anki's files,<br/>or an exported .apkg]:::built
         P[Panko packs<br/>panko library get / import<br/>hub library page]:::built
     end
     Sources --> CM[Chat mode: panko mcp<br/>your Claude reads and judges,<br/>no API key]:::built
@@ -198,8 +198,9 @@ reaches every card without touching review history. Panko never writes `MyNotes`
 | `src/panko/media/choose.py` | choosing a picture per card (`panko pictures decide`, chat tools `panko_pictures_todo` / `panko_photo_search` / `panko_pictures_save` / `panko_pictures_apply`): saved or `pictures-plan` plans → photo search (earlier search folders reused) → `pictures-pick` on each contact sheet → decisions in `data/pictures/decisions.json` |
 | `src/panko/examples.py` | `panko examples`: example sentences for words without one, from sightings and corpus sentences (`evidence.sentences`) via the `examples` prompt; `add()` is shared with chat mode's `panko_examples_save` and the hub's examples page |
 | `src/panko/clashes.py` | `panko clashes` / `panko_clashes`: production cards whose glosses share a sense → keep, sharpen, recognition-only or drop (never removes a card already in Anki) |
+| `src/panko/anki/local.py` | your Anki's decks on this computer, read from a copy of its collection files (no add-on, no export, Anki open or closed, never written): the hub's deck list, `work add --deck` |
 | `src/panko/anki/unpack.py` | a deck exported from Anki as an .apkg (new `anki21b` or older format) → the same deck JSON as `export.py`, so a deck becomes a source without the MCP add-on (hub: add a source → an Anki deck) |
-| `src/panko/anki/export.py` | `panko work add --deck NAME`: read-only export of an Anki deck (studied notes marked) as a source |
+| `src/panko/anki/export.py` | a deck read over the Anki MCP add-on (Anki open), used only when there is no Anki folder on this computer |
 | `src/panko/skill.py` | `panko mcp --skill DIR`: the chat workflow as a Claude skill (`SKILL.md`) |
 | `src/panko/anki/apkg.py` | `panko export` and the hub's "share as a file": active cards as an .apkg built in a scratch collection with Anki's library (no scheduling, MyNotes empty, sources and lesson clips only with `personal`; note guids and note type ids fixed so a newer package updates the old one); `package()` writes any rendered notes, and `library.publish` uses it for a deck's .apkg |
 | `src/panko/anki/sync.py` | pushes models, media and notes; updates changed notes in place; `plan()` is the dry run (`panko sync --dry-run`: notes to add/update, audio still to pay for) |

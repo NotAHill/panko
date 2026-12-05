@@ -74,7 +74,7 @@ def _main(argv=None):
     wa = wsub.add_parser("add", help="register a PDF, a folder of page photos, a text transcript, an exported deck "
                                      "(.json) or a lesson recording")
     wa.add_argument("path", nargs="?", default="", help="the file or folder (not needed with --deck)")
-    wa.add_argument("--deck", default="", help="export this Anki deck (read-only; Anki open) and add it as a source")
+    wa.add_argument("--deck", default="", help="read this deck from your Anki (a copy of its files; nothing in Anki changes) and add it")
     wa.add_argument("--kind", required=True, help="textbook | teacher-sheet | lesson | media | notes | deck")
     wa.add_argument("--title", required=True)
     wa.add_argument("--id", default="")
@@ -563,10 +563,14 @@ def _work(args, parser):
     from panko import work
     if args.wcmd == "add":
         if args.deck:
-            from panko.anki.export import export_deck
-            path = work.WORK / "decks" / f"{work.slug(args.deck)}.json"
-            d = export_deck(args.deck, path)
-            print(f"exported {len(d['notes'])} notes ({sum(n['studied'] for n in d['notes'])} studied) to {path}")
+            from panko.anki import local
+            if local.collection():          # read from a copy of Anki's own files: no add-on, Anki open or not
+                path, d = local.to_json(args.deck, work.WORK / "decks")
+            else:
+                from panko.anki.export import export_deck
+                path = work.WORK / "decks" / f"{work.slug(args.deck)}.json"
+                d = export_deck(args.deck, path)
+            print(f"read {len(d['notes'])} notes ({sum(n['studied'] for n in d['notes'])} studied) into {path}")
             args.path = str(path)
         elif not args.path:
             parser.error("give a PATH or --deck NAME")

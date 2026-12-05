@@ -824,3 +824,16 @@ the rest; a package exported without scheduling information has none studied, wh
 get Panko cards for every word. Reading straight from Anki over MCP stays for those who have the add-on. Anki's own
 library wasn't used to read packages: it is an optional extra and a large one, and reading two SQLite layouts is
 small. The sync add-on could later offer "send this deck to Panko"; not needed while export takes three clicks.
+
+## Panko reads your Anki decks itself (2026-12-05)
+Exporting an .apkg is still a chore when Panko runs on the same computer as Anki. Anki keeps each profile's
+collection as SQLite (`collection.anki2`, recent changes in `collection.anki2-wal`) and locks it exclusively while
+it's open, so Panko never opens it: `anki/local.py` copies the two files into the Panko folder's `data/work` (not the
+system's temp folder, which on a small disk can be full; it refuses when there isn't room), opens the copy, which
+folds the WAL in, and reads it with the same code as a package (`unpack.from_db`). The copy is checked
+(`quick_check`, with Anki's `unicase` collation registered) and taken again if Anki was mid-save; it is deleted
+afterwards. Nothing in Anki is ever written, Anki can be open or closed, and no add-on is needed, so the hub's deck
+tab simply lists your decks (with word and studied counts) and you pick one; `panko work add --deck NAME` does the
+same. Which collection: `[anki] collection` or `profile`, else the only or the most recently used profile; the hub
+offers the others. Hosted Panko, or a deck from another computer, still comes in as an .apkg, and the MCP export is
+kept only for when there is no Anki folder on the computer.
