@@ -8,8 +8,9 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 - **Walkthrough videos (2026-12-05):** 15 short narrated videos, one per part of Panko (why, the card, signing
   in or installing, setup, a source, a model, reading, then a tour of every page), cut from the learner's own
   recordings, with private text blurred, a title card, short notes and captions. Their titles and descriptions are
-  `help.VIDEOS`; the files aren't in the repo. The front door shows them on the sign-in and install pages when its
-  data folder has a `videos/` folder, and passes its address to every hosted Panko's help page
+  `help.VIDEOS` (in two parts: getting started, a tour of every page); the files aren't in the repo. The front door
+  shows the first on the sign-in and install pages, and all of them on `/host/watch` (a player with the transcript,
+  then a grid by part), when its data folder has a `videos/` folder, and passes its address to every hosted Panko's help page
   (`PANKO_VIDEOS_URL`); an installed Panko shows them once `help.VIDEOS_URL` names where they're published. Next:
   copy them to the server, and decide where they live publicly for installed copies.
 - **Publish from the hub (2026-12-05):** the library page has two tabs, **browse** (decks to add; a deck you built

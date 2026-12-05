@@ -375,24 +375,34 @@ def test_people_near_their_disk_limit_are_shown_and_alerted(data, monkeypatch):
 
 
 def test_the_walkthrough_videos_show_once_the_front_door_has_them(data, monkeypatch):
-    """The landing pages show the walkthrough videos from the front door's own videos/ folder (the first open, the
-    rest folded), serve their files to anyone, and tell each Panko where they are for its help page."""
+    """The landing pages show the first walkthrough video from the front door's own videos/ folder and lead to the
+    rest; the watch page plays one with what's said and lists them all by part. Their files are served to anyone, and
+    each Panko is told where they are for its help page."""
     from panko import help
     from panko.host.pankos import Pankos
     monkeypatch.delenv("PANKO_VIDEOS_URL", raising=False)
     monkeypatch.setattr(help, "VIDEOS_URL", "")
-    monkeypatch.setattr(help, "VIDEOS", [{"id": "01-start", "title": "Start <here>", "about": "Setup.", "minutes": 2},
-                                         {"id": "02-read", "title": "Read a source", "about": "Units.", "minutes": 3}])
+    monkeypatch.setattr(help, "VIDEOS", [{"id": "01-start", "part": "First", "title": "Start <here>", "about": "Setup.",
+                                          "minutes": 2},
+                                         {"id": "02-read", "part": "Tour", "title": "Read a source", "about": "Units.",
+                                          "minutes": 3}])
     c = client(host_app.app(data))
     assert "<video" not in c.get("/host/install").text and c.get("/host/videos/01-start.mp4").status_code == 404
+    assert c.get("/host/watch", follow_redirects=False).headers["location"] == "/host/install"
     v = data / "videos"
     v.mkdir()
     (v / "01-start.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
-    (v / "01-start.vtt").write_text("WEBVTT\n")
+    (v / "01-start.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello <there>\n")
     for path in ("/host/login", "/host/install"):
         t = c.get(path).text
         assert 'src="/host/videos/01-start.mp4"' in t and 'src="/host/videos/01-start.vtt"' in t
-        assert "Start &lt;here&gt;" in t and '<details class="vid"><summary><b>Read a source' in t
+        assert "Start &lt;here&gt;" in t and 'href="/host/watch">all 2 videos' in t and "next: Read a source" in t
+        assert t.count("<video") == 1
+    t = c.get("/host/watch?v=02-read").text
+    assert "2 of 2 · Tour" in t and 'rel="prev"' in t and 'rel="next"' not in t and "<h2>First</h2>" in t
+    assert 'href="/host/watch?v=02-read" aria-current="page"' in t and t.count("<video") == 1
+    t = c.get("/host/watch?v=nope").text
+    assert "1 of 2 · First" in t and "<p>Hello &lt;there&gt;</p>" in t and "next: Read a source" in t
     assert c.get("/host/videos/01-start.mp4").headers["content-type"] == "video/mp4"
     assert c.get("/host/videos/01-start.vtt").headers["content-type"].startswith("text/vtt")
     assert c.get("/host/videos/01-start.vtt").headers["access-control-allow-origin"] == "*"

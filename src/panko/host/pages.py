@@ -50,9 +50,26 @@ td button { padding:3px 8px; font-size:12px; }
 code, .link-out { word-break: break-all; background:var(--field); border:1px solid var(--line); border-radius:4px;
   padding:2px 6px; }
 .link-out { display:block; padding:10px; margin-top:8px; user-select:all; }
-video { display:block; width:100%; border-radius:6px; background:#000; }
-details.vid { border-top:1px solid var(--line); padding:10px 0; } details.vid summary { cursor:pointer; }
-details.vid p { margin:6px 0 10px; }
+video { display:block; width:100%; aspect-ratio:16/9; border-radius:6px; background:#000; }
+main.full { max-width: 1120px; }
+h2 { font-size:15px; font-weight:600; margin:32px 0 10px; }
+.kicker { color:var(--accent); font-size:12px; letter-spacing:.03em; margin-bottom:6px; }
+.player { display:grid; gap:18px 26px; margin:8px 0 8px; }
+@media (min-width: 900px) { .player { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items:start; } }
+.player h1 { margin-bottom:8px; }
+details.said { margin-top:16px; border-top:1px solid var(--line); padding-top:10px; }
+details.said summary { cursor:pointer; color:var(--dim); }
+details.said > div { max-height:300px; overflow:auto; margin-top:8px; padding-right:6px; color:var(--dim); }
+details.said p { margin:0 0 10px; }
+.vgrid { list-style:none; padding:0; margin:0; display:grid; gap:14px;
+  grid-template-columns:repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
+.vgrid a { display:block; height:100%; color:var(--fg); text-decoration:none; background:var(--panel);
+  border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.vgrid a:hover { border-color:color-mix(in srgb, var(--accent) 60%, transparent); }
+.vgrid a[aria-current] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.vgrid img { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; background:#000; }
+.vgrid .meta { display:block; padding:9px 11px 11px; line-height:1.45; }
+.vgrid .n { color:var(--faint); margin-right:6px; }
 @media (max-width: 560px) { .wide { display:none; } }
 """
 
@@ -62,7 +79,7 @@ def e(s) -> str:
 
 
 def page(title: str, body: str, *, user: dict | None = None, narrow: bool = False, status: int = 200,
-         form_to: str = "") -> HTMLResponse:
+         form_to: str = "", full: bool = False) -> HTMLResponse:
     """`form_to`: one more origin a form here may lead to (the consent page sends the learner back to their app, and
     browsers check a form's redirect against form-action)."""
     nav = ""
@@ -73,7 +90,7 @@ def page(title: str, body: str, *, user: dict | None = None, narrow: bool = Fals
                  '<button class="link">sign out</button></form>')
     html = (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, '
             f'initial-scale=1"><title>{e(title)} · Panko</title><link rel="icon" href="/host/logo.svg">'
-            f'<style>{CSS}</style><body><main class="{"narrow" if narrow else ""}"><header>'
+            f'<style>{CSS}</style><body><main class="{"narrow" if narrow else "full" if full else ""}"><header>'
             f'<img src="/host/logo.svg" alt=""><b>panko</b><span class="grow"></span>'
             f'<nav style="display:flex;gap:16px;align-items:center">{nav}</nav></header>{body}</main></body></html>')
     return HTMLResponse(html, status, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY",

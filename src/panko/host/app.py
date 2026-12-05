@@ -508,22 +508,35 @@ def app(data: Path | str, **opts) -> Starlette:
                                                          "Access-Control-Allow-Origin": "*"})
 
     def video_tag(v: dict, preload: str) -> str:
-        return (f'<video controls playsinline preload="{preload}" poster="{e(v["poster"])}" src="{e(v["src"])}">'
-                f'<track kind="captions" srclang="en" label="English" src="{e(v["captions"])}"></video>')
+        return (f'<video controls playsinline preload="{preload}" poster="{e(v["poster"])}" src="{e(v["src"])}" '
+                f'aria-label="{e(v["title"])}"><track kind="captions" srclang="en" label="English" '
+                f'src="{e(v["captions"])}"></video>')
+
+    def walkthrough() -> list[dict]:
+        return help.videos(f"/host/{VIDEOS_DIR}/" if has_videos(door.data) else "")
+
+    def said(vid: str) -> list[str]:
+        """What's said in a video, from its captions, in paragraphs of a few lines: for reading instead of watching."""
+        f = door.data / VIDEOS_DIR / f"{vid}.vtt"
+        if not re.fullmatch(r"[a-z0-9-]+", vid) or not f.is_file():
+            return []
+        lines = [x.strip() for x in f.read_text(encoding="utf-8", errors="replace").splitlines()]
+        lines = [x for x in lines if x and x != "WEBVTT" and "-->" not in x and not x.isdigit()]
+        return [" ".join(lines[i:i + 4]) for i in range(0, len(lines), 4)]
 
     def demo_box() -> str:
-        """The walkthrough videos when there are some to watch (the first one open, the rest folded), else the demo."""
-        vids = help.videos(f"/host/{VIDEOS_DIR}/" if has_videos(door.data) else "")
+        """The first walkthrough video and a way to the rest when there are some to watch, else the demo."""
+        vids = walkthrough()
         if vids:
-            first, rest = vids[0], vids[1:]
-            more = "".join(f'<details class="vid"><summary><b>{e(v["title"])}</b> <span class="faint">{e(v["minutes"])} '
-                           f'min</span></summary><p class="muted">{e(v["about"])}</p>{video_tag(v, "none")}</details>'
-                           for v in rest)
+            first = vids[0]
+            nxt = vids[1] if len(vids) > 1 else None
             return (f'<section class="box"><div class="t">see it first</div>{video_tag(first, "metadata")}'
                     f'<p><b>{e(first["title"])}</b> <span class="faint">{e(first["minutes"])} min</span><br>'
                     f'<span class="muted">{e(first["about"])}</span></p>'
-                    + (f'<div class="t" style="margin-top:18px">the rest, one part at a time</div>{more}' if rest else "")
-                    + '</section>')
+                    f'<div class="acts"><a class="btn" href="/host/watch">all {len(vids)} videos</a>'
+                    + (f'<a class="faint" href="/host/watch?v={e(nxt["id"])}">next: {e(nxt["title"])} →</a>'
+                       if nxt else "")
+                    + '</div></section>')
         if (door.data / DEMO_FILE).is_file():
             return ('<section class="box"><div class="t">see it first</div><video controls preload="metadata" '
                     f'src="/host/{DEMO_FILE}"></video></section>')
@@ -531,6 +544,43 @@ def app(data: Path | str, **opts) -> Starlette:
         if url.startswith(("https://", "http://")):
             return f'<p><a class="btn" href="{e(url)}" target="_blank" rel="noopener">▶ watch the demo</a></p>'
         return ""
+
+    async def watch(req: Request):
+        """The walkthrough videos: one playing, with what it shows and what's said, and the rest to pick from."""
+        vids = walkthrough()
+        if not vids:
+            return RedirectResponse("/host/install", 303)
+        ids = [v["id"] for v in vids]
+        want = req.query_params.get("v", "")
+        i = ids.index(want) if want in ids else 0
+        v = vids[i]
+        prev_, next_ = (vids[i - 1] if i else None), (vids[i + 1] if i + 1 < len(vids) else None)
+        text = "".join(f"<p>{e(x)}</p>" for x in said(v["id"]))
+        user = door.user(req)
+        way_in = ("" if user else '<p class="faint">Have an invite? <a href="/host/login">Sign in</a>. Or '
+                  '<a href="/host/install">run Panko on your own computer</a>: free, no sign-up.</p>')
+        now = (f'<section class="player"><div>{video_tag(v, "metadata")}</div><div class="now">'
+               f'<div class="kicker">{i + 1} of {len(vids)} · {e(v.get("part", ""))}</div>'
+               f'<h1>{e(v["title"])}</h1><p class="muted">{e(v["about"])} <span class="faint nw">'
+               f'{e(v["minutes"])} min</span></p><div class="acts">'
+               + (f'<a class="btn" href="/host/watch?v={e(prev_["id"])}" rel="prev">← previous</a>' if prev_ else "")
+               + (f'<a class="btn pri" href="/host/watch?v={e(next_["id"])}" rel="next">next: {e(next_["title"])} →</a>'
+                  if next_ else "")
+               + '</div>'
+               + (f'<details class="said"><summary>read what&rsquo;s said</summary><div>{text}</div></details>' if text else "")
+               + '</div></section>')
+        parts: dict[str, list[tuple[int, dict]]] = {}
+        for n, x in enumerate(vids, 1):
+            parts.setdefault(x.get("part") or "videos", []).append((n, x))
+        cur = ' aria-current="page"'
+        grid = "".join(
+            f'<h2>{e(name)}</h2><ol class="vgrid">'
+            + "".join(f'<li><a href="/host/watch?v={e(x["id"])}"{cur if x is v else ''}>'
+                      f'<img src="{e(x["poster"])}" alt="" loading="lazy" width="320" height="180">'
+                      f'<span class="meta"><span class="n">{n}</span><b>{e(x["title"])}</b> '
+                      f'<span class="faint nw">{e(x["minutes"])} min</span></span></a></li>' for n, x in items)
+            + "</ol>" for name, items in parts.items())
+        return page(f"{v['title']} · videos", way_in + now + grid, user=user, full=True)
 
     async def logo(req: Request):
         return FileResponse(LOGO, media_type="image/svg+xml", headers={"Cache-Control": "max-age=86400"})
@@ -820,7 +870,7 @@ def app(data: Path | str, **opts) -> Starlette:
 
     routes = [Route("/host/login", login, methods=["GET", "POST"]), Route("/host/logout", logout, methods=["POST"]),
               Route("/host/invite/{token}", invite, methods=["GET", "POST"]), Route("/host/privacy", privacy),
-              Route("/host/install", install), Route("/host/panko-sync.ankiaddon", addon),
+              Route("/host/install", install), Route("/host/watch", watch), Route("/host/panko-sync.ankiaddon", addon),
               Route("/host/panko.mcpb", extension),
               Route("/host/pool/search", pool_search), Route("/host/pool/file/{name}", pool_file),
               Route("/host/account", account, methods=["GET", "POST"]), Route("/host/account/export", account_export),
