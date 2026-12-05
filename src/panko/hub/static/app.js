@@ -1587,6 +1587,7 @@ VIEWS.library = async el => {
       </div></section>`;
   };
   const fits = d.decks.filter(x => x.fits), others = d.decks.filter(x => !x.fits);
+  const mineNames = () => { const n = (S.meta.languages || []).map(l => l.language); return n.length > 1 ? `${n.slice(0, -1).join(', ')} or ${n.at(-1)}` : n[0] || 'your language'; };
   put(el, html`<div class="page-h"><h1>library</h1><span class="sub">ready-made decks, checked, to build on</span></div>
     ${d.error === 'no library set' ? html`<section class="box"><div class="t">no library set</div>
         <p class="muted-p">Panko reads the library's list of decks from <code>[library] index</code> in your config (a web address or a file),
@@ -1596,7 +1597,10 @@ VIEWS.library = async el => {
       : !d.decks.length ? html`<section class="box"><p class="empty">The library has no decks yet.</p></section>`
       : html`<p class="muted-p">Adding a deck works like adding any source: a word you already have keeps your card (and gains the deck's sentences),
           a near one waits for you on the source's page, a word you rejected stays rejected, and the rest land in your inbox. Downloads go to <code>${tilde(d.dir)}</code>.</p>
-        ${fits.map(deck)}
+        ${fits.length ? fits.map(deck) : html`<section class="box"><div class="t">no decks for ${mineNames()} yet</div>
+          <p class="muted-p">The library is new, and its decks come from learners who build one with Panko. Yours could be the
+          first: once you have cards you're happy with, <code>panko publish</code> makes a deck others can add, after checking
+          every picture's licence and leaving out anything personal. It never uploads anything; that stays your step.</p></section>`}
         ${others.length ? html`<details class="mt"><summary>${plural(others.length, 'deck')} for other languages or varieties</summary>${others.map(deck)}</details>` : ''}`}`);
   actions(el, {
     get: async b => {
