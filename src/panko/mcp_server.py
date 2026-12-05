@@ -97,8 +97,8 @@ def panko_add_source(path: str, kind: str, title: str, id: str = "", date: str =
                      page_offset: int = 0, first_page: int = 1, last_page: int = 0, tracks: list[str] | None = None,
                      speakers: list[str] | None = None, learner: str = "", transcript: str = "",
                      variety: str = "") -> dict:
-    """Register a PDF, a folder of page photos, a text transcript, an exported deck (.json) or a lesson recording
-    (path absolute or relative to the Panko folder). kind: textbook | teacher-sheet | lesson | media | notes.
+    """Register a PDF, a folder of page photos, a text transcript, an Anki deck (an .apkg exported from Anki, or .json)
+    or a lesson recording (path absolute or relative to the Panko folder). kind: textbook | teacher-sheet | lesson | media | notes.
     trust 0-100 (teacher material high, shared decks low). PDFs: page_offset = PDF page number minus printed page
     number; first_page/last_page limit the range. Recordings: tracks = more files of the same session (one per mic),
     speakers = a name per track (or per speaker, for one track), learner = which name is the learner, transcript = a

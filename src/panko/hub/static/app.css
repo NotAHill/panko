@@ -238,6 +238,7 @@ label.chk-l { display: flex; gap: 8px; align-items: baseline; color: var(--fg); 
 label.chk-l .dim { font-size: var(--fs-s); }
 .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 16px; }
 .form .wide { grid-column: 1 / -1; }
+#wiz-sum .sum-l { display: block; }
 .prompt { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
   padding: 2px 10px; background: var(--field); transition: border-color .12s, box-shadow .12s; }
 .prompt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--sel); }

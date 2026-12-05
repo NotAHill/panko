@@ -1,6 +1,7 @@
 # Preset for `panko init`: Spanish. Written in Latin letters, so no romanisation on the cards.
 [answers]
 language = "Spanish"
+aliases = ["Español", "Castilian"]
 varieties = ["spanish"]
 wiktionary = "Spanish"
 

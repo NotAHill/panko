@@ -113,3 +113,25 @@ def test_skill_file(tmp_path):
     t = p.read_text()
     assert p == tmp_path / "panko" / "SKILL.md" and t.startswith("---\nname: panko\ndescription: ")
     assert "panko_photo_search" in t and "panko_clashes" in t and "{{" not in t
+
+
+def test_setup_needs_only_the_language_name():
+    """Setup asks what you're learning; the script, romanisation, varieties and Wiktionary name follow from it."""
+    g = setup.guess("Japanese")
+    assert g["known"] and g["scripts"] == ["Han", "Hiragana", "Katakana"] and g["translit"] and not g["rtl"]
+    g = setup.guess("french")
+    assert (g["language"], g["script"], g["translit"], g["varieties"]) == ("French", "Latin", "", ["french"])
+    assert setup.guess("farsi")["language"] == "Persian" and setup.guess("farsi")["rtl"]
+    g = setup.guess("Egyptian Arabic")                         # a dialect: Arabic script, named after the dialect
+    assert (g["script"], g["varieties"], g["kinds"]) == ("Arabic", ["egyptian"], [])
+    g = setup.guess("Arabic")                                  # which Arabic? offered, not required
+    assert g["script"] == "Arabic" and [k["label"] for k in g["kinds"]][:2] == ["Moroccan Darija",
+                                                                               "Moroccan Darija and Fusha"]
+    assert setup.guess("Darija")["preset"] == "moroccan-darija" == setup.guess("Moroccan Arabic")["preset"]
+    assert setup.guess("Español")["preset"] == "spanish"
+    g = setup.guess("Tok Pisin")                               # unknown: any script, set it later
+    assert not g["known"] and g["script"] == "" and g["varieties"] == ["tok-pisin"]
+    c = tomllib.loads(setup.render({"language": "Japanese"}))
+    assert c["learner"]["script"] == ["Han", "Hiragana", "Katakana"]
+    c = tomllib.loads(setup.render({"language": "Italian"}))
+    assert c["learner"]["script"] == "Latin" and c["learner"]["translit"]["main"] == ""

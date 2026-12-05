@@ -99,6 +99,9 @@ def add_source(path: str, kind: str, title: str, sid: str = "", date: str = "", 
          "path": str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p), "added": _now()}
     if variety:
         s["variety"] = variety
+    if p.suffix.lower() in (".apkg", ".colpkg"):     # a deck exported from Anki as a file: read it into deck JSON
+        from panko.anki.unpack import to_json
+        p = to_json(p, WORK / "decks")
     if p.suffix.lower() == ".pdf":
         info = subprocess.run(["pdfinfo", str(p)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
         n = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
@@ -118,7 +121,7 @@ def add_source(path: str, kind: str, title: str, sid: str = "", date: str = "", 
         rp = WORK / sid / "rows.json"
         rp.parent.mkdir(parents=True, exist_ok=True)
         rp.write_text(json.dumps(rs, ensure_ascii=False), encoding="utf-8")
-        s |= {"type": "deck", "deck": title, "rows": len(rs),
+        s |= {"type": "deck", "deck": title, "rows": len(rs), "studied": sum(bool(r.get("studied")) for r in rs),
               "units": [f"d{i:03d}" for i in range(1, (len(rs) - 1) // DECK_ROWS + 2)]}
     elif p.suffix.lower() in AUDIO_EXT:
         paths = [p, *(_abs(t) for t in tracks)]
@@ -140,7 +143,7 @@ def add_source(path: str, kind: str, title: str, sid: str = "", date: str = "", 
         s |= {"type": "text", "units": [f"c{i:03d}" for i in range(1, n // CHUNK_LINES + 2)]}
     else:
         raise ValueError(f"can't split {p.suffix} files yet: use a PDF, a folder of images, a text transcript, an "
-                         "exported deck (.json) or a recording")
+                         "Anki deck (.apkg, or .json from `panko work add --deck`) or a recording")
     reg = sources()
     reg[sid] = s
     _save_sources(reg)

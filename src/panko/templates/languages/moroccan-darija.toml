@@ -3,6 +3,7 @@
 [answers]                       # the defaults init offers
 title = "Moroccan Darija"       # the preset's name on setup's buttons, and in the names of this Panko's note types
 language = "Arabic"
+aliases = ["Darija", "Moroccan Arabic", "Moroccan"]   # other names a learner may type
 varieties = ["darija"]
 wiktionary = "Moroccan Arabic"
 

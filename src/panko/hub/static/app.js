@@ -1228,10 +1228,16 @@ function addForm() {
   put(box, html`<section class="box accent"><div class="t">add a source</div>
     <div class="seg" id="s-mode"><button data-m="upload" class="on">upload files</button><button data-m="path">a path on this computer</button><button data-m="deck">an Anki deck</button></div>
     <div class="form mt">
-      <div class="wide" data-for="upload"><div class="drop" id="drop">drop your files here, or <button class="link" type="button" id="pick">choose files</button>
+      <div class="wide" data-for="deck" hidden><ol class="steps">
+        <li><span>In Anki, click the <b>⚙</b> next to the deck and choose <b>Export…</b></span></li>
+        <li><span>Pick <b>Anki Deck Package (.apkg)</b>. "Include media" can stay off: Panko finds its own pictures and makes its own audio.</span></li>
+        <li><span>Click <b>Export</b>, then drop the file below. Nothing in your Anki changes.</span></li></ol>
+        <p class="dim mt-s">Words you've already studied in that deck stay there with their reviews, and Panko makes cards for the rest. To get Panko cards for all of them, untick <b>Include scheduling information</b> when you export.</p></div>
+      <div class="wide" data-for="upload deck"><div class="drop" id="drop"><span id="drop-t">drop your files here</span>, or <button class="link" type="button" id="pick">choose files</button>
         <input type="file" id="files" multiple hidden><div id="picked" class="acc mt-s"></div></div></div>
       <label class="f wide" data-for="path" hidden><span>file or folder</span><input id="s-path" placeholder="~/Documents/lessons/lesson-3.pdf"></label>
-      <label class="f wide" data-for="deck" hidden><span>deck name, as Anki shows it <span class="faint">(Anki open; read only, nothing in it changes)</span></span><input id="s-deck" placeholder="Darija"></label>
+      ${S.meta?.hosted ? '' : html`<details class="wide" data-for="deck" hidden><summary>or read it straight from Anki <span class="faint">(Anki open, with the Anki MCP Server add-on)</span></summary>
+        <label class="f mt-s"><span>deck name, as Anki shows it <span class="faint">(read only, nothing in it changes)</span></span><input id="s-deck" placeholder="Darija"></label></details>`}
       <label class="f"><span>title</span><input id="s-title" placeholder="Lesson 3: at the market"></label>
       <label class="f"><span>kind</span><select id="s-kind">${KINDS.map(k => html`<option>${k}</option>`)}</select></label>
       ${(S.meta.varieties || []).length > 1 ? html`<label class="f"><span title="a Fusha deck in a Darija Panko: its words become Fusha cards">teaches</span><select id="s-variety">${S.meta.varieties.map((v, i) => html`<option value="${i ? v.name : ''}">${v.title}</option>`)}</select></label>` : ''}
@@ -1247,14 +1253,18 @@ function addForm() {
       </div></details>
     </div>
     <div class="acts mt"><button class="pri" id="s-go">add it</button><button data-a="cancel">cancel</button><span id="s-msg" class="dim"></span></div></section>`);
-  const show_ = () => $$('[data-for]', box).forEach(x => { x.hidden = x.dataset.for !== mode; });
+  const show_ = () => {
+    $$('[data-for]', box).forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(mode); });
+    $('#drop-t').textContent = mode === 'deck' ? 'drop the .apkg file here' : 'drop your files here';
+  };
   $$('#s-mode button', box).forEach(b => { b.onclick = () => { mode = b.dataset.m; $$('#s-mode button', box).forEach(x => x.classList.toggle('on', x === b)); if (mode === 'deck') $('#s-kind').value = 'deck'; show_(); }; });
   const pickFiles = fs => {
     files = [...fs];
     put($('#picked'), files.length ? html`${files.length === 1 ? files[0].name : `${files.length} files: ${files.slice(0, 4).map(f => f.name).join(', ')}${files.length > 4 ? '…' : ''}`}` : '');
     if (files.length && !$('#s-title').value) $('#s-title').value = files[0].name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
     const ext = files[0]?.name.split('.').pop().toLowerCase();
-    if (/^(mp3|m4a|wav|ogg|flac|mp4|mov|webm)$/.test(ext || '')) $('#s-kind').value = 'lesson';
+    if (ext === 'apkg') $('#s-kind').value = 'deck';
+    else if (/^(mp3|m4a|wav|ogg|flac|mp4|mov|webm)$/.test(ext || '')) $('#s-kind').value = 'lesson';
     else if (ext === 'pdf') $('#s-kind').value = 'book';
     else if (/^(jpe?g|png|heic|webp)$/.test(ext || '')) $('#s-kind').value = 'teacher-sheet';
   };
@@ -1274,14 +1284,15 @@ function addForm() {
     if (!body.title) return put(msg, html`<span class="bad">give it a title</span>`);
     $('#s-go').disabled = true;
     try {
-      if (mode === 'deck') {
-        if (!val('#s-deck')) throw new Error('which deck?');
+      if (mode === 'deck' && !files.length) {
+        if (!$('#s-deck')?.value.trim()) throw new Error('drop the .apkg file you exported from Anki');
         await startJob('/sources', { ...body, deck: val('#s-deck') }, j => { if (j.result?.id) go(`#/sources/${encodeURIComponent(j.result.id)}`); });
         box.innerHTML = '';
         return;
       }
-      if (mode === 'upload') {
+      if (mode === 'upload' || mode === 'deck') {
         if (!files.length) throw new Error('choose a file first');
+        if (mode === 'deck' && !/\.apkg$/i.test(files[0].name)) throw new Error('that isn\'t an .apkg file: export the deck from Anki as an "Anki Deck Package (.apkg)"');
         put(msg, loading('uploading'));
         const fd = new FormData();
         files.forEach(f => fd.append('files', f));
@@ -1289,7 +1300,7 @@ function addForm() {
         body.path = (await api('/upload', { form: fd })).path;
       } else body.path = val('#s-path');
       const s = await api('/sources', { body });
-      toast(html`<span class="ok">✔</span> added ${body.title}: ${plural(s.units, 'unit')}`, 'ok');
+      toast(html`<span class="ok">✔</span> added ${body.title}: ${s.type === 'deck' ? `${plural(s.rows, 'word')}${s.studied ? `, ${s.studied} you've studied stay in your old deck` : ''}` : plural(s.units, 'unit')}`, 'ok');
       go(`#/sources/${encodeURIComponent(s.id)}`);
     } catch (e) { put(msg, html`<span class="bad">✘ ${e.message}</span>`); $('#s-go').disabled = false; }
   };
@@ -1933,6 +1944,11 @@ const HOWTO = [
     transcript or an Anki deck you already have${hosted ? '' : ', or record a lesson on this Mac'}. Panko splits it into
     short units. Then it needs reading: by your own Claude in chat (free with your Claude plan) or by the API with your
     key (priced first, and nothing is spent until you say yes).</p>`],
+  ['bring in an Anki deck you already have', () => html`<p>In Anki, click the <b>⚙</b> next to the deck, choose
+    <b>Export…</b> and pick <b>Anki Deck Package (.apkg)</b>. On <a href="#/sources">sources</a>, choose <b>add a
+    source → an Anki deck</b> and drop the file. No add-on is needed and your Anki isn't changed. Words you've already
+    studied stay in that deck with their reviews; untick <b>Include scheduling information</b> when you export to get
+    Panko cards for all of them.</p>`],
   ['read a source with your own Claude', hosted => html`<p>Connect Panko to Claude once in <a href="#/setup">setup →
     chat mode</a>${hosted ? ' (Claude on the web, desktop or phone)' : ' (Claude\'s desktop app or Claude Code)'}. Then
     ask Claude: “read my newest source with Panko”. It reads each unit, checks every word against the references and
@@ -2174,44 +2190,101 @@ VIEWS.setup = async (el, r) => {
 
 function setupWizard(el, d) {
   const df = d.defaults;
-  put(el, html`<div class="page-h"><h1>set up Panko</h1><span class="sub">a few answers, then a config file you can change any time</span></div>
+  const RTL = ['Arabic', 'Hebrew', 'Syriac', 'Thaana', 'Nko', 'Adlam'];
+  const st = { g: null, kind: null, seq: 0 };
+  const field = (name, label, { placeholder = '', value = '' } = {}) => html`<label class="f"><span>${label}</span><input name="${name}" placeholder="${placeholder}" value="${value}"></label>`;
+  put(el, html`<div class="page-h"><h1>set up Panko</h1><span class="sub">two questions; everything can be changed later</span></div>
     ${d.config ? html`<section class="box warn"><div class="t">starting again</div><p class="muted-p">Writing replaces your config; the old one is kept as <code>panko.toml.bak</code>. <a href="#/setup">keep the current one</a></p></section>` : ''}
     <section class="box welcome accent"><div class="t">welcome</div><div class="hero-mark"><img src="/static/logo.svg" alt="" width="64" height="64"><pre class="logo" aria-hidden="true">${LOGO}</pre></div>
       <p class="muted-p">Panko turns what you learn from into checked Anki cards.
-      Pick your language to start from its preset, or type any other language.</p></section>
+      Tell it what you are learning; it works out the rest.</p></section>
     <section class="box"><div class="t">your language</div>
-      <div class="acts">${d.presets.map(p => html`<button data-a="preset" data-slug="${p.slug}">${p.title}</button>`)}<button data-a="preset" data-slug="">another language</button></div>
       <form id="wiz" class="form mt" autocomplete="off">
-        <label class="f"><span>language you're learning</span><input name="language" placeholder="Spanish, Japanese, Moroccan Darija…" required></label>
-        <label class="f"><span>glosses in</span><input name="gloss_language" value="${df.gloss_language}"></label>
-        <label class="f"><span>varieties <span class="faint">comma separated, e.g. darija, fusha</span></span><input name="varieties" placeholder="leave empty for just one"></label>
-        <label class="f"><span>script <span class="faint">Unicode name: Arabic, Latin, Cyrillic…</span></span><input name="script" placeholder="empty: any script is accepted"></label>
-        <label class="f"><span>transliteration <span class="faint">empty for the usual one, "none" for none</span></span><input name="translit" placeholder="a learner-friendly romanisation"></label>
-        <label class="f"><span>Wiktionary language name</span><input name="wiktionary" placeholder="same as the language"></label>
-        <label class="f"><span>top deck in Anki</span><input name="deck_root" value="${df.deck_root}"></label>
-        <label class="f"><span>Anki profile</span>${d.profiles.length ? html`<select name="profile">${d.profiles.map(p => html`<option>${p}</option>`)}</select>` : html`<input name="profile" value="${df.profile}">`}</label>
+        <label class="f"><span>what are you learning?</span><input name="language" list="wiz-langs" placeholder="Arabic, Spanish, Japanese…" required>
+          <datalist id="wiz-langs">${[...new Set([...d.presets.map(p => p.title), ...(d.known || [])])].map(x => html`<option value="${x}">`)}</datalist></label>
+        <label class="f"><span>your language <span class="faint">for the meanings</span></span><input name="gloss_language" value="${df.gloss_language}"></label>
+        <div id="wiz-kinds" class="wide" hidden></div>
+        <p id="wiz-sum" class="muted-p wide"></p>
+        <details id="wiz-more" class="wide"><summary>more: varieties, script, romanisation, decks</summary>
+          <div class="form mt-s">
+            ${field('varieties', html`varieties <span class="faint">comma separated, e.g. darija, fusha</span>`, { placeholder: 'just one' })}
+            ${field('script', html`script <span class="faint">Arabic, Latin, Cyrillic…</span>`, { placeholder: 'empty: any script' })}
+            ${field('translit', html`romanisation <span class="faint">empty for the usual one, "none" for none</span>`, { placeholder: 'a learner-friendly romanisation' })}
+            ${field('wiktionary', 'Wiktionary language name', { placeholder: 'same as the language' })}
+            ${field('deck_root', 'top deck in Anki', { value: df.deck_root })}
+            <label class="f"><span>Anki profile</span>${d.profiles.length ? html`<select name="profile">${d.profiles.map(p => html`<option>${p}</option>`)}</select>` : html`<input name="profile" value="${df.profile}">`}</label>
+          </div></details>
       </form>
-      <div class="acts mt"><button data-a="preview">preview the config</button><button class="pri" data-a="write">write it</button></div>
+      <div class="acts mt"><button class="pri" data-a="write">start</button><button data-a="preview">preview the config</button></div>
       <div id="wiz-out"></div></section>`);
+  const f = $('#wiz').elements;
+  const list = v => v.split(',').map(x => x.trim()).filter(Boolean);
   const answers = () => {
-    const f = $('#wiz').elements, a = {};
-    for (const k of ['language', 'gloss_language', 'script', 'translit', 'wiktionary', 'deck_root', 'profile']) a[k] = f[k].value.trim();
-    const on = $('[data-a=preset].on', el)?.dataset.slug;
-    if (on) a.preset = on;                     // the preset picked: Moroccan Darija is Arabic with Darija described
-    if (!a.translit) delete a.translit; else if (a.translit.toLowerCase() === "none") a.translit = "";   // empty: the usual one
-    a.varieties = f.varieties.value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    const a = {};
+    for (const k of ['gloss_language', 'translit', 'wiktionary', 'deck_root', 'profile']) a[k] = f[k].value.trim();
+    a.language = st.kind?.answers.language || st.g?.language || f.language.value.trim();
+    if (st.g?.preset) a.preset = st.g.preset;            // Moroccan Darija: Arabic, with Darija described
+    const sc = list(f.script.value);
+    a.script = sc.length > 1 ? sc : (sc[0] || '');
+    if (!a.translit) delete a.translit; else if (a.translit.toLowerCase() === 'none') a.translit = '';   // empty: the usual one
+    a.varieties = list(f.varieties.value.toLowerCase());
     return a;
   };
-  const lit = slug => $$('[data-a=preset]', el).forEach(b => b.classList.toggle('on', b.dataset.slug === slug));
-  $('#wiz').elements.language.oninput = e => { const t = e.target.value.trim().toLowerCase(); lit(d.presets.find(p => p.title.toLowerCase() === t || p.language.toLowerCase() === t)?.slug ?? null); };
-  const need = () => { const f = $('#wiz').elements.language; if (f.value.trim()) return true; f.focus(); put($('#wiz-out'), html`<p class="warn mt">Type the language you're learning first, or pick one above.</p>`); return false; };
+  const fill = g => {
+    f.varieties.value = (g.varieties || []).join(', ');
+    f.script.value = (g.scripts || []).join(', ');
+    f.translit.value = g.translit === '' ? 'none' : g.preset ? g.translit : '';
+    f.wiktionary.value = g.wiktionary || '';
+  };
+  const cap = v => v.replace(/[_-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const summary = () => {
+    const a = answers(), lang = f.language.value.trim();
+    if (!lang) return put($('#wiz-sum'), '');
+    const sc = list(f.script.value), vs = a.varieties.length ? a.varieties : [lang.toLowerCase()];
+    const lines = [];
+    if (st.g?.kinds?.length && !st.kind) lines.push(html`<b>Which Arabic?</b> Pick one above, or just start: it will be Arabic in general.`);
+    lines.push(sc.length ? html`Written in ${sc.length > 1 ? sc.slice(0, -1).join(', ') + ' and ' + sc.at(-1) : sc[0]} script${sc.some(x => RTL.includes(x)) ? ', right to left' : ''}.`
+      : html`Panko doesn't know ${lang} yet, so any script is accepted. You can set it under more.`);
+    lines.push('translit' in a && a.translit === '' ? html`No romanisation: the script is enough.`
+      : html`Cards also show ${a.translit || 'a romanisation'}, the word in Latin letters.`);
+    lines.push(html`Cards go to ${vs.map(v => html`<code>${(f.deck_root.value.trim() || 'Panko') + '::' + cap(v)}</code>`).reduce((x, y) => html`${x} and ${y}`)} in Anki${f.profile.value ? html` (profile ${f.profile.value})` : ''}.`);
+    put($('#wiz-sum'), html`${lines.map(l => html`<span class="sum-l">${l}</span> `)}`);
+  };
+  const kinds = () => {
+    const box = $('#wiz-kinds'), ks = st.g?.kinds || [];
+    box.hidden = !ks.length;
+    put(box, ks.length ? html`<div class="acts">${ks.map((k, i) => html`<button type="button" data-a="kind" data-i="${i}" class="${st.kind === k ? 'on' : ''}">${k.label}</button>`)}</div>
+      <p class="faint mt-s">Another kind? Type it above, like “Sudanese Arabic”.</p>` : '');
+  };
+  const guess = async name => {
+    const seq = ++st.seq;
+    const g = name ? await api('/setup/guess', { body: { language: name } }).catch(() => null) : null;
+    return seq === st.seq ? g : undefined;           // a newer keystroke wins
+  };
+  let timer;
+  f.language.oninput = () => {
+    clearTimeout(timer);
+    put($('#wiz-out'), '');
+    timer = setTimeout(async () => {
+      const g = await guess(f.language.value.trim());
+      if (g === undefined) return;
+      st.g = g; st.kind = null;
+      if (g) fill(g);
+      kinds(); summary();
+    }, 250);
+  };
+  $('#wiz-more').addEventListener('input', summary);
+  const need = () => { if (f.language.value.trim()) return true; f.language.focus(); put($('#wiz-out'), html`<p class="warn mt">Type the language you're learning first.</p>`); return false; };
   actions(el, {
-    preset: b => {
-      const p = d.presets.find(x => x.slug === b.dataset.slug);
-      const f = $('#wiz').elements;
-      lit(b.dataset.slug);
-      if (!p) { for (const k of ['language', 'varieties', 'script', 'translit', 'wiktionary']) f[k].value = ''; f.language.focus(); return; }
-      f.language.value = p.language; f.varieties.value = p.varieties.join(', '); f.script.value = p.script; f.translit.value = p.translit; f.wiktionary.value = p.wiktionary;
+    kind: async b => {
+      const k = st.g.kinds[+b.dataset.i], keep = st.g.kinds;
+      const g = await guess(k.answers.preset || k.answers.language);
+      if (!g) return;
+      st.g = { ...g, kinds: keep }; st.kind = k;
+      fill(g);
+      if (k.answers.varieties) f.varieties.value = k.answers.varieties.join(', ');
+      if (k.answers.wiktionary) f.wiktionary.value = k.answers.wiktionary;
+      kinds(); summary();
     },
     preview: async () => { if (!need()) return; try { const r = await api('/setup/preview', { body: { answers: answers() } }); put($('#wiz-out'), html`<div class="snippet mt"><pre>${r.text}</pre></div>`); } catch (e) { put($('#wiz-out'), errorBox(e)); } },
     write: async () => {

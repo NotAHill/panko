@@ -796,3 +796,31 @@ The Anki add-on names a Panko's note types after its language, and renaming them
 `[anki] note_types` now fixes that name (setup writes it; the learner's config says "Moroccan Darija", the name it
 always had). Library decks match on the language or a variety's own name, so the Peace Corps deck, labelled Moroccan
 Darija, still fits; packs made now carry both. Setup's button still says "Moroccan Darija" and sends the preset's slug.
+
+## First setup asks two questions (2026-12-05)
+Setup used to ask eight things at once (language, glosses, varieties, Unicode script name, romanisation, Wiktionary
+name, deck, Anki profile), which a non-technical learner can't answer. Now it asks what you're learning and your own
+language; the rest follows from the name (`setup.guess`): a preset when there is one (found by its title or
+`aliases`: "Darija", "Moroccan Arabic", "Español"), else the script from `lang/known.py` (about a hundred languages;
+"X Arabic" is Arabic script), a romanisation unless the script is Latin, one variety named after the language,
+Wiktionary under its name. Typing "Arabic" offers which Arabic (`arabic.KINDS`: Moroccan Darija, Darija and Fusha,
+Egyptian, Levantine, Gulf, Fusha only) without requiring an answer. A plain summary says what that means (script and
+direction, romanisation, the decks in Anki); everything is still editable under "more". A language Panko doesn't know
+starts with any script accepted. Guessing the language from the first source was considered: free for a source with
+text (its Unicode script), but not for scans, photos or recordings until a model is connected, which on day one it
+usually isn't; the name covers nearly everyone, so that waits until someone needs it.
+
+## Anki decks come in as a file (2026-12-05)
+Bringing in a deck you already have needed Anki open on the same computer with the Anki MCP Server add-on, which a
+hosted learner can't do at all and a new one has no reason to have installed. Every Anki (desktop, and AnkiMobile
+and AnkiDroid) can export a deck as an "Anki Deck Package (.apkg)", so that is now the way in: the hub's deck tab
+gives the three clicks in Anki and takes the file, and `panko work add FILE.apkg` does the same. `anki/unpack.py`
+reads the package itself (zip, then SQLite: the newer `collection.anki21b`, zstd-compressed with note types in their
+own tables, or the older `collection.anki21`/`.anki2` with them as JSON) into the same deck JSON the MCP export
+writes, so nothing after it changes. Media is left out (Panko finds its own pictures and makes its own audio), a
+whole-collection backup (.colpkg) is refused with what to export instead, and an archive that unpacks past 1 GB is
+refused. Studied notes keep their meaning: they stay in the old deck with their reviews and Panko makes cards for
+the rest; a package exported without scheduling information has none studied, which the hub explains as the way to
+get Panko cards for every word. Reading straight from Anki over MCP stays for those who have the add-on. Anki's own
+library wasn't used to read packages: it is an optional extra and a large one, and reading two SQLite layouts is
+small. The sync add-on could later offer "send this deck to Panko"; not needed while export takes three clicks.

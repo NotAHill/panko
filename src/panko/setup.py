@@ -35,25 +35,57 @@ def presets() -> dict[str, Path]:
 
 
 def preset(language: str) -> dict:
-    """The preset for a language name or slug ({} when there is none: every setting then starts neutral)."""
-    p = presets().get(_slug(language))
-    return tomllib.loads(p.read_text(encoding="utf-8")) if p else {}
+    """The preset for a language name, slug or one of its `aliases` ({} when there is none: every setting then
+    starts neutral)."""
+    return _preset_and_slug(language)[0]
+
+
+def _preset_and_slug(language: str) -> tuple[dict, str]:
+    every = presets()
+    p = every.get(_slug(language))
+    if p:
+        return tomllib.loads(p.read_text(encoding="utf-8")), p.stem
+    want = " ".join((language or "").split()).lower()
+    for slug, f in every.items():
+        d = tomllib.loads(f.read_text(encoding="utf-8"))
+        if want and want in (a.lower() for a in [d.get("answers", {}).get("title", ""),
+                                                 *d.get("answers", {}).get("aliases", [])]):
+            return d, slug
+    return {}, ""
 
 
 def defaults(language: str) -> dict:
     """What init offers for each question once the language (or a preset's slug) is known."""
     language = language or DEFAULTS["language"]
-    given = language
-    pre = preset(language)
+    pre, slug = _preset_and_slug(language)
+    from panko.lang import known
+    k = None if pre else known.find(language)
+    if k:
+        language = k[0]                                 # "farsi" → "Persian"
     language = pre.get("answers", {}).get("language", language)     # "spanish" → "Spanish", "moroccan-darija" → "Arabic"
-    d = {**DEFAULTS, "language": language, "wiktionary": language, "varieties": [_slug(language) or "main"],
-         **pre.get("answers", {})}
+    d = {**DEFAULTS, "language": language, "wiktionary": known.wiktionary(language) if k else language,
+         "varieties": [_slug(re.sub(r"\s+arabic$", "", language, flags=re.I)) or "main"], **{x: v for x, v in pre.get("answers", {}).items() if x != "aliases"}}
     d["title"] = d.get("title") or language           # what setup's button says ("Moroccan Darija")
-    d["preset"] = _slug(given) if pre else ""          # the preset's slug, so a later render finds it again
+    d["preset"] = slug                                 # the preset's slug, so a later render finds it again
     if pre:
         d["script"] = pre.get("learner", {}).get("script", "")
         d["translit"] = pre.get("learner", {}).get("translit", {}).get("main", d["translit"])
+    elif k:                                            # a language Panko knows: its script, romanised unless Latin
+        d["script"] = k[1]
+        d["translit"] = "" if k[1] == "Latin" else d["translit"]
     return d
+
+
+def guess(language: str) -> dict:
+    """Everything setup can tell from the language's name alone: the answers it would use, whether Panko knows the
+    language (a preset or its script), which kinds to offer (Arabic: which Arabic?), and the script's direction."""
+    from panko import lang
+    from panko.lang import arabic, known
+    d = defaults(language)
+    scripts = d["script"] if isinstance(d["script"], list) else [d["script"]] if d["script"] else []
+    kinds = arabic.KINDS if not d["preset"] and d["language"] == "Arabic" else []
+    return {**d, "known": bool(d["preset"] or known.find(language)), "kinds": kinds,
+            "rtl": bool(set(scripts) & lang.RTL), "scripts": scripts}
 
 
 def _q(v) -> str:

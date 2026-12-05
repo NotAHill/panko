@@ -12,6 +12,22 @@ SHADDA = "\u0651"
 OR = " \u0623\u0648 "                # أو, "or" between two forms
 
 
+# Which Arabic? Setup offers these when the learner types "Arabic"; each is the answers it sends (a preset, or a
+# neutral setup named after the dialect). Anything else: they type it, "Sudanese" becomes Sudanese Arabic.
+KINDS = [
+    {"label": "Moroccan Darija", "answers": {"preset": "moroccan-darija", "language": "Arabic", "varieties": ["darija"]}},
+    {"label": "Moroccan Darija and Fusha", "answers": {"preset": "moroccan-darija", "language": "Arabic",
+                                                       "varieties": ["darija", "fusha"]}},
+    {"label": "Egyptian", "answers": {"language": "Egyptian Arabic", "varieties": ["egyptian"],
+                                      "wiktionary": "Egyptian Arabic"}},
+    {"label": "Levantine", "answers": {"language": "Levantine Arabic", "varieties": ["levantine"],
+                                       "wiktionary": "South Levantine Arabic"}},
+    {"label": "Gulf", "answers": {"language": "Gulf Arabic", "varieties": ["gulf"], "wiktionary": "Gulf Arabic"}},
+    {"label": "Standard and Quranic (Fusha) only", "answers": {"language": "Arabic", "varieties": ["fusha"],
+                                                               "wiktionary": "Arabic"}},
+]
+
+
 # ElevenLabs' accent labels for Arabic voices, by a word in the dialect's name (only labels its library uses)
 ACCENTS = {"iraqi": "iraqi", "baghdadi": "iraqi", "gulf": "gulf", "khaleeji": "gulf", "levantine": "levantine",
            "shami": "levantine", "egyptian": "egyptian", "masri": "egyptian", "moroccan": "moroccan",

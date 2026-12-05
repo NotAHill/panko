@@ -5,6 +5,13 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Anki decks as a file (2026-12-05):** a deck exported from Anki as an `.apkg` becomes a source (`anki/unpack.py`,
+  new and old package formats): the hub's "add a source → an Anki deck" says how to export it and takes the file; no
+  add-on, works hosted too. Reading straight from Anki over MCP stays, under "or read it straight from Anki". Tried
+  in `hub-newuser`. Not released yet.
+- **Two-question setup (2026-12-05):** setup asks what you're learning and your language; script, romanisation,
+  varieties and decks follow from the name (`setup.guess`, `lang/known.py`), "Arabic" offers which Arabic, the rest is
+  under "more". Tried in a brand-new Panko (`hub-newuser` in `.claude/launch.json`). Not released yet.
 - **Arabic with Darija and Fusha (2026-12-04, after 0.1.3):** the language is Arabic; Darija and Fusha each describe
   themselves in `[varieties.<name>]` (name, spelling, standard, loans, examples) and get their own prompts. The
   learner's config migrated (old copy in `config/panko.toml.bak`); `[anki] note_types` keeps the add-on's note types

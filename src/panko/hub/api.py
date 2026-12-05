@@ -220,7 +220,9 @@ def meta(req: Req):
     from panko import help, lang, setup
     from panko.config import ROOT, hosted
     if not _config_ready():
+        from panko.lang import known
         return {"config": False, "root": _shown(ROOT), "presets": _presets(), "defaults": setup.DEFAULTS,
+                "known": known.names(),
                 "profiles": [] if hosted() else setup.anki_profiles(), "hosted": hosted(), "help": help.links()}
     from panko.cards import build
     from panko.config import deck, language_of, languages, settings
@@ -505,7 +507,8 @@ def add_source(req: Req):
     except FileNotFoundError as e:   # a tool Panko runs, rather than the file, can be what's missing
         tool = {"pdfinfo": "poppler (brew install poppler)", "ffprobe": "ffmpeg (brew install ffmpeg)"}.get(e.filename or "")
         raise ValueError(f"reading this needs {tool}" if tool else str(e)) from e
-    return {"id": s["id"], "units": len(s["units"]), "type": s["type"]}
+    return {"id": s["id"], "units": len(s["units"]), "type": s["type"], "rows": s.get("rows", 0),
+            "studied": s.get("studied", 0)}
 
 
 _REC: dict = {}      # the lesson being recorded on this Mac: {"rec": Recorder, "when", "title"}; "done": the last one saved
@@ -1681,8 +1684,9 @@ def llm_collect(req: Req):
 @api("GET", "/setup")
 def setup_state(req: Req):
     from panko import evidence, setup
+    from panko.lang import known
     out = {"config": _config_ready(), "presets": _presets(), "profiles": setup.anki_profiles(),
-           "defaults": setup.DEFAULTS, "path": _shown(setup.CONFIG)}
+           "defaults": setup.DEFAULTS, "path": _shown(setup.CONFIG), "known": known.names()}
     if out["config"]:
         out["modes"] = modes.state()
         out["references"] = evidence.references_status()
@@ -1770,6 +1774,13 @@ def setup_text(req: Req):
     setup.CONFIG.write_text(text, encoding="utf-8")
     _reload()
     return {"path": _shown(setup.CONFIG)}
+
+
+@api("POST", "/setup/guess")
+def setup_guess(req: Req):
+    """What setup can tell from the language's name: script, romanisation, varieties, and kinds to choose from."""
+    from panko import setup
+    return setup.guess(str(req.body.get("language") or ""))
 
 
 @api("POST", "/setup/preview")
