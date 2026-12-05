@@ -41,8 +41,12 @@ def test_adding_a_language_keeps_the_config_and_its_comments(both, monkeypatch):
         setup.add_language("Spanish", variety="castellano", path=path)
     with pytest.raises(ValueError, match="already has a variety"):
         setup.add_language("Catalan", variety="spanish", script="Latin", path=path)
-    with pytest.raises(ValueError, match="which script"):
-        setup.add_language("Klingon", path=path)
+    # the script comes from the name; a language Panko doesn't know takes any script, not the main language's
+    setup.add_language("Japanese", path=path)
+    setup.add_language("Klingon", path=path)
+    use(monkeypatch, tomllib.loads(path.read_text(encoding="utf-8")))
+    assert lang.target("japanese") == ["Han", "Hiragana", "Katakana"] and lang.target("klingon") == []
+    assert lang.in_target("Qapla'", "klingon") and not lang.in_target("Qapla'", "darija")
 
 
 def test_each_language_is_read_with_its_own_settings(both):

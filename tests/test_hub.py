@@ -747,9 +747,10 @@ def test_a_full_panko_says_so_and_stops_steps_that_add_files(env, cfg, monkeypat
 
 
 def test_setup_adds_a_language_of_its_own(env, cfg, monkeypatch):
-    from panko import setup
+    from panko import evidence, setup
     c, _, _ = env
     monkeypatch.setattr(setup, "CONFIG", cfg / "config" / "panko.toml")
+    monkeypatch.setattr(evidence, "download", lambda force=False, say=print, **k: [])     # never the network
     r = c.post("/api/setup/language", json={"language": "spanish"}, headers=H)
     assert r.status_code == 200 and r.json()["deck"] == "Panko::Spanish"
     m = c.get("/api/meta").json()
@@ -758,3 +759,17 @@ def test_setup_adds_a_language_of_its_own(env, cfg, monkeypatch):
     assert next(v for v in m["varieties"] if v["name"] == "spanish")["script"] == "Latin script"
     r = c.post("/api/setup/language", json={"language": "Spanish", "variety": "castellano"}, headers=H)
     assert r.status_code == 400 and "already learns" in r.json()["error"]
+
+
+def test_setup_starts_downloading_the_new_languages_references(env, cfg, monkeypatch):
+    from panko import evidence, setup
+    c, _, _ = env
+    monkeypatch.setattr(setup, "CONFIG", cfg / "config" / "panko.toml")
+    asked = []
+    monkeypatch.setattr(evidence, "download", lambda force=False, say=print, **k: asked.append(force) or [])
+    r = c.post("/api/setup/language", json={"language": "Japanese"}, headers=H).json()
+    assert r["refs"] == ["Wiktionary, Japanese entries"]          # the language just added, nothing else
+    j = wait(c, r["job"])
+    assert j["status"] == "done" and asked == [False]
+    assert api._jobs().get(j["id"]).replay["handler"] == "refs_download"    # a restart downloads again, not setup
+

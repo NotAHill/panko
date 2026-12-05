@@ -24,3 +24,14 @@ def test_verdicts_drop_fix_note_and_tags():
     assert out["ليمون"]["gloss"] == "oranges" and out["ليمون"]["said"]["en"] == "One orange."
     assert "panko::doubtful" in out["سوسي"]["tags"] and out["سوسي"]["cards"] == ["recognition"]
     assert items[0].get("tags") is None  # input untouched
+
+
+def test_check_note_is_not_said_twice():
+    # the check's fix already wrote the note, and the note comes again as learner_note
+    note = "The everyday word is فاصل fasel."
+    v = {"تشطر|noun": {"verdict": "doubtful", "fix": {"gloss_note": note}, "learner_note": note}}
+    assert apply([word("تشطر")], v)[0]["gloss_note"] == note
+    # a new sentence after one that already ends with a full stop: one space, no ".."
+    v = {"تشطر|noun": {"verdict": "doubtful", "fix": {"gloss_note": "Mostly in the north."},
+                      "learner_note": "In Casablanca: هبط hbet."}}
+    assert apply([word("تشطر")], v)[0]["gloss_note"] == "Mostly in the north. In Casablanca: هبط hbet."

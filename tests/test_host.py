@@ -181,7 +181,8 @@ def test_each_user_gets_their_own_panko_behind_the_door(data):
         assert m1.status_code == 200 and m1.json()["hosted"] is True and m1.json()["config"] is False
         assert c1.get("/").status_code == 200 and "app.js" in c1.get("/").text
         # amina sets up her Panko; omar's stays untouched
-        r = c1.post("/api/setup", json={"answers": {"language": "Moroccan Darija", "varieties": ["darija"]}},
+        r = c1.post("/api/setup", json={"answers": {"language": "Moroccan Darija", "varieties": ["darija"]},
+                                        "references": False},     # no downloads from a test
                     headers={"X-Panko": "1", "Origin": "http://door.test"})
         assert r.status_code == 200, r.text
         assert c1.get("/api/meta").json()["config"] is True
@@ -224,7 +225,8 @@ def test_the_anki_add_on_reaches_its_own_panko_on_a_device_code(data):
     with TestClient(a, base_url="http://door.test", follow_redirects=False) as c, \
             TestClient(a, base_url="http://door.test", follow_redirects=False) as addon:
         post(c, "/host/login", {"name": "amina", "password": PW})
-        r = c.post("/api/setup", json={"answers": {"language": "Iraqi Arabic", "varieties": ["iraqi-arabic"]}},
+        r = c.post("/api/setup", json={"answers": {"language": "Iraqi Arabic", "varieties": ["iraqi-arabic"]},
+                                       "references": False},
                    headers={"X-Panko": "1", "Origin": "http://door.test"})
         assert r.status_code == 200, r.text
         page = post(c, "/host/account/anki", {"name": "my laptop"})

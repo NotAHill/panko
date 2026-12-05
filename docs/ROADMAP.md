@@ -10,6 +10,10 @@ Update the **Now** section at the end of every work session: it's what a fresh s
   closed, never written). Hosted, or for a deck from elsewhere, an exported `.apkg` (`anki/unpack.py`). The MCP
   export is only the fallback when there's no Anki folder. Tried in `hub-newuser` against a real collection. Not
   released yet.
+- **Setup fetches the references (2026-12-05):** setup, and "add a language", start downloading the free references
+  for the language just picked (Egyptian gets Egyptian Arabic Wiktionary, Spanish gets Spanish; the Darija dataset only
+  comes with Darija), so the first checks have evidence instead of the model's memory. "Add a language" now takes
+  the script from the name too. Tried in a fresh `hub-newuser` with Egyptian.
 - **Two-question setup (2026-12-05):** setup asks what you're learning and your language; script, romanisation,
   varieties and decks follow from the name (`setup.guess`, `lang/known.py`), "Arabic" offers which Arabic, the rest is
   under "more". Tried in a brand-new Panko (`hub-newuser` in `.claude/launch.json`). Not released yet.

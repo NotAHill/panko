@@ -255,6 +255,14 @@ function watch(job, onDone) {
   pollJobs();
 }
 
+// setup starts downloading the free references for the language just set up (dictionaries the checks look words up in)
+function refsStarted(r) {
+  if (r.job) {
+    toast(html`<span class="acc">✻</span> downloading free references for the checks: ${r.refs.join(', ')} <a href="#/jobs/${r.job.id}">see the log</a>`, '', 8000);
+    S.watch.set(r.job.id, null); pollJobs();      // like watch(), without a second "started" message
+  } else if (r.refs_error) toast(html`<span class="bad">✘</span> couldn't download the references (${r.refs_error}): try again on setup`, 'bad', 0);
+}
+
 async function startJob(path, body = {}, onDone) {
   try { const r = await api(path, { body }); watch(r.job, onDone); return r.job; }
   catch (e) { toast(html`<span class="bad">✘</span> ${e.message}`, 'bad', 0); }
@@ -425,7 +433,7 @@ function paintStatus() {
 
 async function refreshCounts() {
   if (!S.meta?.config) return;
-  try { S.ov = await api('/overview'); S.spend = S.ov.spend.month; paintNav(); paintStatus(); paintRows(); quotaNotice(); } catch (e) { /* shown elsewhere */ }
+  try { S.ov = await api('/overview'); S.spend = S.ov.spend.month; document.body.classList.toggle('unpaid-model', !!S.ov.modes?.api?.paid_by); paintNav(); paintStatus(); paintRows(); quotaNotice(); } catch (e) { /* shown elsewhere */ }
 }
 
 async function pollJobs() {
@@ -1270,7 +1278,7 @@ function addForm() {
       : html`<div class="anki-h"><span>your decks in Anki</span>${(a.profiles || []).length > 1 ? html`<select id="s-prof">${a.profiles.map(p => html`<option ${p === a.profile ? 'selected' : ''}>${p}</option>`)}</select>` : ''}
           <span class="faint">read from a copy, nothing in Anki changes</span></div>
         <ul class="decks">${list.map(d => html`<li><button type="button" data-deck="${d.name}" style="padding-left:${10 + 16 * (d.name.split('::').length - 1)}px">
-          <span>${d.name.split('::').pop()}</span><span class="faint">${plural(d.notes, 'word')}${d.studied ? `, ${d.studied} studied` : ''}</span></button></li>`)}</ul>
+          <span title="${d.name}">${d.name.split('::').pop()}</span><span class="faint">${plural(d.notes, 'word')}${d.studied ? `, ${d.studied} studied` : ''}</span></button></li>`)}</ul>
         <p class="dim mt-s">Words you've studied there stay in that deck with their reviews; Panko makes cards for the rest.</p>`);
     $$('#s-anki [data-deck]').forEach(b => { b.onclick = () => {
       deck = b.dataset.deck;
@@ -1347,7 +1355,7 @@ async function sourceView(el, sid, r) {
         ${P.submitted ? html`<div class="acts mt"><button data-a="ingest">ingest ${plural(P.submitted, 'ready unit')}</button></div>` : ''}` : html`
       <div class="acts">
         <label class="dim">next <input id="run-n" type="number" min="1" max="200" value="${Math.max(1, Math.min(5, P.todo))}"> units</label>
-        <button class="${d.llm_ready ? 'pri' : ''}" data-a="run" ${P.todo && d.llm_ready ? '' : 'disabled'}><span class="paid">$</span>read them with the model</button>
+        <button class="${d.llm_ready ? 'pri' : ''}" data-a="run" ${P.todo && d.llm_ready ? '' : 'disabled'}><span class="paid llm">$</span>read them with the model</button>
         <button data-a="ingest" ${P.submitted ? '' : 'disabled'}>ingest ${plural(P.submitted, 'ready unit')}</button>
       </div>
       ${d.llm_ready ? '' : html`<p class="faint mt-s">Reading with the model needs an API key or your Claude plan: <a href="#/setup">set one up in setup</a>.</p>`}
@@ -1504,7 +1512,7 @@ function clHead() {
   put($('#cl-head'), html`<p class="muted-p">Production cards show the gloss and ask for the word, so two cards with the same gloss can't both be right.
       ${n(CL.total)} group${CL.total === 1 ? '' : 's'} ${CL.all ? 'across everything' : 'touch your inbox'}. Choose for each card here, or let the model suggest and look over what it says.</p>
     <div class="acts mt"><div class="seg"><button data-a="cl-all" data-all="0" class="${CL.all ? '' : 'on'}">inbox</button><button data-a="cl-all" data-all="1" class="${CL.all ? 'on' : ''}">everything</button></div>
-      <button data-a="cl-decide" data-all="${CL.all ? 1 : 0}" ${CL.undecided ? '' : 'disabled'} title="only the groups you haven't chosen for"><span class="paid">$</span>let the model suggest${CL.undecided && CL.undecided < CL.total ? ` (${n(CL.undecided)})` : ''}</button>
+      <button data-a="cl-decide" data-all="${CL.all ? 1 : 0}" ${CL.undecided ? '' : 'disabled'} title="only the groups you haven't chosen for"><span class="paid llm">$</span>let the model suggest${CL.undecided && CL.undecided < CL.total ? ` (${n(CL.undecided)})` : ''}</button>
       <button class="${p ? 'pri' : ''}" data-a="cl-apply" ${p ? '' : 'disabled'}>apply ${plural(p, 'change')}</button></div>`);
 }
 
@@ -1637,7 +1645,7 @@ VIEWS.pictures = async (el, r) => {
         When nothing fits it writes a drawing prompt, if you allow drawings. <a href="#/design">Choose the sources</a> in card design.</p>
       <div class="acts mt"><div class="seg"><button data-a="st" data-s="active" class="${status === 'active' ? 'on' : ''}">active</button><button data-a="st" data-s="candidate" class="${status === 'candidate' ? 'on' : ''}">inbox</button></div>
         <label class="dim">at most <input id="p-lim" type="number" min="1" value="${Math.min(50, d.todo || 50)}"> cards</label>
-        <button class="${d.llm_ready ? 'pri' : ''}" data-a="decide" ${d.todo && d.llm_ready ? '' : 'disabled'}><span class="paid">$</span>choose pictures with the model</button></div>
+        <button class="${d.llm_ready ? 'pri' : ''}" data-a="decide" ${d.todo && d.llm_ready ? '' : 'disabled'}><span class="paid llm">$</span>choose pictures with the model</button></div>
       ${d.llm_ready ? '' : html`<p class="faint mt-s">Choosing with the model here needs an API key or your Claude plan: <a href="#/setup">set one up in setup</a>.</p>`}
       ${d.todo ? html`<details class="mt-s" ${d.llm_ready ? '' : 'open'}><summary>or choose them in chat, free</summary>
         <p class="muted-p mt-s">With Panko connected to your own Claude (<a href="#/setup">setup → chat mode</a>), ask it:</p>
@@ -1835,7 +1843,7 @@ VIEWS.examples = async (el, r) => {
         <p class="faint mt-s">It takes a sentence from your own sources or the open corpora when one fits, and writes one when none does. Each card gets one, added to any it has; they show on the next sync.</p></div>
       <p class="muted-p">Or let the model write them here, with your API key: it picks from the same sentences first.</p>
       <div class="acts mt"><label class="dim">at most <input id="x-lim" type="number" min="1" value="${Math.min(100, d.todo)}"> cards</label>
-        <button class="${d.llm_ready ? 'pri' : ''}" data-a="write" ${d.llm_ready ? '' : 'disabled'}><span class="paid">$</span>write examples with the model</button></div>
+        <button class="${d.llm_ready ? 'pri' : ''}" data-a="write" ${d.llm_ready ? '' : 'disabled'}><span class="paid llm">$</span>write examples with the model</button></div>
       ${d.llm_ready ? '' : html`<p class="faint mt-s">Writing them here needs an API key or your Claude plan: <a href="#/setup">set one up in setup</a>. Chat mode needs neither.</p>`}` : html`<p class="empty mt">Every card here has one.</p>`}
     </section>
     <details class="box" data-fold="examples-waiting" open><summary class="t">waiting for an example <span class="dim">${n(d.todo)}</span></summary>
@@ -2181,6 +2189,7 @@ VIEWS.setup = async (el, r) => {
         const r = await api('/setup/language', { body });
         S.meta = await api('/meta'); paintNav(); paintStatus();
         toast(html`<span class="ok">✔</span> added ${r.language}: its cards go to ${r.deck}`, 'ok');
+        refsStarted(r);
         await VIEWS.setup(el);
         $('#languages')?.scrollIntoView({ block: 'start' });
       } catch (e) { put($('#al-out'), html`<span class="bad">✘ ${e.message}</span>`); b.disabled = false; }
@@ -2318,6 +2327,7 @@ function setupWizard(el, d) {
       try {
         const r = await api('/setup', { body: { answers: answers(), force: !!d.config } });
         toast(html`<span class="ok">✔</span> wrote ${tilde(r.path)}`, 'ok');
+        refsStarted(r);
         S.meta = await api('/meta');
         paintNav(); paintStatus(); go('#/sources');
       } catch (e) { put($('#wiz-out'), errorBox(e)); }

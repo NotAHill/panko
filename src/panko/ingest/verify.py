@@ -21,6 +21,17 @@ from pathlib import Path
 
 from panko.store.normalize import strip_article
 
+
+def _add_note(text: str, note: str) -> str:
+    """`note` after `text` as one more sentence; nothing added when the text already says it (a fix often has)."""
+    text = text.strip()
+    if not text:
+        return note
+    if note.rstrip(".").casefold() in text.casefold():
+        return text
+    return f"{text}{' ' if text.endswith(('.', '!', '?', '؟')) else '. '}{note}"
+
+
 FIXABLE = {"ar", "tl", "tl_alt", "gloss", "gloss_note", "pos", "gender", "plural", "present", "imperative",
            "literal", "usage", "notes", "related", "cards"}
 
@@ -69,7 +80,7 @@ def apply(items: list[dict], verdicts: dict[str, dict] | None = None,
             note = (v.get("learner_note") or "").strip()
             if note:
                 field = "gloss_note" if it["kind"] == "word" else "usage"
-                it[field] = f"{it[field]}. {note}" if it.get(field) else note
+                it[field] = _add_note(it.get(field) or "", note)
             tags = it.setdefault("tags", [])
             if v.get("verdict") == "regional" and v.get("region"):
                 tags.append(f"region::{slug(v['region'])}")

@@ -837,3 +837,17 @@ tab simply lists your decks (with word and studied counts) and you pick one; `pa
 same. Which collection: `[anki] collection` or `profile`, else the only or the most recently used profile; the hub
 offers the others. Hosted Panko, or a deck from another computer, still comes in as an .apkg, and the MCP export is
 kept only for when there is no Anki folder on the computer.
+
+## Setup downloads the language's references by itself (2026-12-05)
+A first run in a brand-new Panko read a deck and checked 73 words with no reference data at all: the setup page
+listed the references as missing, but nothing asked for them, so every check said "no local evidence; memory only".
+Now writing the config (setup's "start", or "add a language") starts the download of whatever free references that
+config names and doesn't have yet (`api._fetch_references`, the same job as the setup page's button). They are the
+picked language's own: its preset's (the Darija Open Dataset only for Darija) plus Wiktionary under the language's
+name, from under 1 MB (Egyptian, Moroccan Arabic) to about 100 MB (Spanish). The job checks for disk room or the
+hosted quota first; if it can't start, setup is still done and says so. After a restart the job downloads again; it
+never reruns setup. `/setup` takes `references: false` so tests never touch the network. Along with it, "add a
+language" stopped demanding a script for languages without a preset: it takes it from the name like first setup
+(`lang/known.py`), and one Panko doesn't know gets any script, written as `script = ""` so the main language's script
+doesn't carry over.
+

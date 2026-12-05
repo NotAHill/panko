@@ -1770,7 +1770,7 @@ def setup_language(req: Req):
     out = setup.add_language(str(req.body.get("language") or ""), str(req.body.get("variety") or ""),
                              str(req.body.get("script") or ""))
     _reload()
-    return out
+    return {**out, **(_fetch_references() if req.body.get("references", True) else {})}
 
 
 @api("POST", "/setup/text")
@@ -1815,7 +1815,24 @@ def setup_write(req: Req):
         raise ValueError("which language are you learning?")
     p = setup.write_config(answers, force=bool(req.body.get("force")))
     _reload()
-    return {"path": _shown(p)}
+    return {"path": _shown(p), **(_fetch_references() if req.body.get("references", True) else {})}
+
+
+def _fetch_references() -> dict:
+    """Start downloading the free references the config names that aren't here yet: the ones for the language(s) just
+    set up, so the first checks have evidence instead of the model's memory. {"refs": [names], "job"} or {}."""
+    from panko import evidence
+    names = [r["name"] for r in evidence.references_status() if r["url"] and not r["present"]]
+    if not names:
+        return {}
+    asked = getattr(_asked, "replay", None)    # after a restart the job starts the download again, not setup
+    _asked.replay = {"handler": "refs_download", "path": {}, "query": {}, "body": {}, "base": ""}
+    try:
+        return {"refs": names, **refs_download(Req.again(_asked.replay))}
+    except Exception as e:          # no room, say: setup is still done, and the setup page offers the download
+        return {"refs": names, "refs_error": str(e)}
+    finally:
+        _asked.replay = asked
 
 
 @api("POST", "/refs/download")

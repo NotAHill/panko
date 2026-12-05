@@ -380,6 +380,8 @@ a.tile:hover { text-decoration: none; border-color: color-mix(in srgb, var(--acc
 .anki-h > span:first-child { color: var(--fg); font-weight: 700; }
 .decks { list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow: hidden auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--field); }
 .decks button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: transparent; padding: 5px 10px; border-radius: var(--r-xs); color: var(--fg); text-align: left; }
+.decks button > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.decks button > span:last-child { flex: none; white-space: nowrap; }
 .decks button:hover { background: var(--hover); }
 .decks button.on { background: var(--sel); box-shadow: inset 2px 0 var(--accent); }
 .drop.over { border-color: var(--accent); color: var(--accent); background: var(--sel); }
@@ -671,3 +673,5 @@ textarea.cfg-text { width: 100%; min-height: 360px; font: 13px/1.5 ui-monospace,
 .rec-big { font-size: var(--fs-xl); margin: 4px 0 0; }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+
+body.unpaid-model .paid.llm { display: none; }   /* the model's steps on your Claude plan or a local model cost nothing here */

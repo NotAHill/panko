@@ -338,11 +338,10 @@ def language_block(language: str, variety: str = "", script: str = "") -> tuple[
     desc = pre.get("varieties", {}).get(v, {})      # the preset's own description of this variety (Darija of Arabic)
     L = {**pre.get("learner", {}), **desc}
     tr = L.get("translit", {})
-    script = script or L.get("script", "")
-    if not script:
-        raise ValueError(f"Panko has no preset for {name}: say which script it's written in (Latin, Cyrillic, "
-                         "Arabic, Devanagari…)")
-    latin = script.strip().title() == "Latin"
+    # the preset's script, else the one the name says (lang/known.py); a language Panko doesn't know takes any script,
+    # written as "" so the main language's script doesn't carry over to it
+    script = script or L.get("script", "") or d.get("script", "")
+    latin = [x.strip().title() for x in ([script] if isinstance(script, str) else script) if x.strip()] == ["Latin"]
     t = {"main": tr.get("main", "" if latin else "a learner-friendly romanisation"),
          "main_rules": tr.get("main_rules", ""),
          "alt": tr.get("alt", "" if latin else "scholarly transliteration")}
@@ -355,7 +354,7 @@ def language_block(language: str, variety: str = "", script: str = "") -> tuple[
     for k, empty in (("spelling", ""), ("standard", ""), ("loans", ""), ("mainstream", ""), ("regions", []),
                      ("articles", [])):
         table.setdefault(k, empty)
-    table = {k: x for k, x in table.items() if x not in (None, {}) and (x != "" or k in LANGUAGE_KEYS)
+    table = {k: x for k, x in table.items() if x not in (None, {}) and (x != "" or k in (*LANGUAGE_KEYS, "script"))
              and (x != [] or k in LANGUAGE_KEYS)}
     lines = [f"# ---- {name}: a language of its own in this Panko (its settings replace [learner]'s for it) ----",
              f"[varieties.{v}]", _lines(table)]
