@@ -5,6 +5,13 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Publish from the hub (2026-12-05):** the library page has two tabs, **browse** (decks to add; a deck you built
+  is marked yours, with "publish a new version") and **share yours** (`#/library/share`), which does what `panko publish` does:
+  a free check (what goes in, what's left out and why, which sources may share sentences, saved to hub.toml), the
+  build as a job, then the files to download and a filled-in GitHub issue for the library repo (the gh steps instead
+  when `[library] repo` is your own). Earlier builds are listed to hand over again, each saying whether it's in the library yet. Versions follow the library's
+  index. Tried on a copy of the demo Panko (728 cards, 50 MB pack). GitHub takes 25 MB in an issue, so most decks
+  need a download link pasted in; a bigger-file route (a release upload by the keeper) is still manual.
 - **Your Anki decks, no add-on (2026-12-05):** on your own computer the hub's "add a source → an Anki deck" lists
   the decks in your Anki and reads the one you pick from a copy of Anki's files (`anki/local.py`; Anki open or
   closed, never written). Hosted, or for a deck from elsewhere, an exported `.apkg` (`anki/unpack.py`). The MCP

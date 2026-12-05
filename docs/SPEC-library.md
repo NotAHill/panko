@@ -57,6 +57,13 @@ The card text is published under `[library] licence` (default CC BY-SA 4.0).
 Uploading stays a manual step (`gh release create …` and a pull request to the index), printed at the end.
 Panko never publishes on its own.
 
+The hub's library page has a **share yours** tab (`#/library/share`) that is the same: a free check, then the build as a job,
+then the files to download (`/publish/file/<name>`) and a "new deck" GitHub issue on the library repo filled in with
+the index entry (or the `gh` steps when `[library] repo` is your own). It lets you tick which sources may share
+sentences (`[library] public_sources`, saved in `config/hub.toml`), and lists earlier builds with whether each is in the library yet. The **browse** tab marks decks you built as yours. Its version is one more
+than the library's index or the output folder. GitHub takes 25 MB per file in an issue; a bigger pack goes in as a
+download link.
+
 ## Getting a deck
 
 - `panko library list` reads the index from `[library] index`, a URL or a file (default: the raw `index.json` of

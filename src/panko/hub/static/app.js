@@ -278,6 +278,7 @@ const COMMANDS = [
   ['/add', 'add a source', () => go('#/sources?add=1')],
   ['/record', 'record a lesson', () => go('#/sources?rec=1')],
   ['/library', 'ready-made decks to add to yours', () => go('#/library')],
+  ['/publish', 'share your cards as a deck in the library', () => go('#/library/share')],
   ['/checks', 'tool checks and gloss clashes', () => go('#/checks')],
   ['/verify', 'run the free tool checks on the inbox', () => startJob('/verify', { status: 'candidate' })],
   ['/pictures', 'pictures for cards without one', () => go('#/pictures')],
@@ -1565,8 +1566,14 @@ async function clFine(key, undo = false) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-unfine]'); if (b) { b.closest('.toast')?.remove(); clFine(b.dataset.unfine, true); } });
 
 // ---- library ------------------------------------------------------------------------------------------------------
-VIEWS.library = async el => {
+/* the library has two sides: decks to add (browse), and yours to share with others (share yours) */
+const libTabs = on => html`<div class="seg"><a href="#/library" class="${on === 'browse' ? 'on' : ''}">browse</a><a href="#/library/share" class="${on === 'share' ? 'on' : ''}">share yours</a></div>`;
+const shareLink = x => '#/library/share?' + new URLSearchParams({ id: x.id, title: x.title || '', description: x.description || '' });
+
+VIEWS.library = async (el, r) => {
+  if (r?.args[0] === 'share') return VIEWS.share(el, r);
   const d = await api('/library');
+  const mine = d.mine || {};
   const mb = b => `${Math.max(1, Math.round((b || 0) / 1e6))} MB`;
   const file = (x, k) => (x.files || []).find(f => f.kind === k);
   const deck = x => {
@@ -1580,6 +1587,7 @@ VIEWS.library = async el => {
       <div class="acts mt">
         ${!x.fits ? html`<span class="warn">${x.why_not}</span>`
           : x.update ? html`<span class="dim">you have v${x.have}; taking the new version over yours isn't built yet</span>`
+          : mine[x.id] ? html`<span class="acc">yours</span> <span class="dim">you built v${mine[x.id]}</span> <a href="${shareLink(x)}">publish a new version</a>`
           : x.have ? html`<span class="ok">✔ in your Panko</span> <a href="#/sources/${encodeURIComponent('pack-' + x.id)}">see its cards</a>`
           : html`<button class="pri" data-a="get" data-id="${x.id}">add to my Panko</button>
             <label class="chk-l"><input type="checkbox" data-act="${x.id}"> make its new cards active</label>`}
@@ -1588,7 +1596,7 @@ VIEWS.library = async el => {
   };
   const fits = d.decks.filter(x => x.fits), others = d.decks.filter(x => !x.fits);
   const mineNames = () => { const n = (S.meta.languages || []).map(l => l.language); return n.length > 1 ? `${n.slice(0, -1).join(', ')} or ${n.at(-1)}` : n[0] || 'your language'; };
-  put(el, html`<div class="page-h"><h1>library</h1><span class="sub">ready-made decks, checked, to build on</span></div>
+  put(el, html`<div class="page-h"><h1>library</h1>${libTabs('browse')}<span class="sub">ready-made decks, checked, to build on</span></div>
     ${d.error === 'no library set' ? html`<section class="box"><div class="t">no library set</div>
         <p class="muted-p">Panko reads the library's list of decks from <code>[library] index</code> in your config (a web address or a file),
         or from the library repo named in <code>[library] repo</code>. Set one, then reload.</p></section>`
@@ -1599,7 +1607,7 @@ VIEWS.library = async el => {
           a near one waits for you on the source's page, a word you rejected stays rejected, and the rest land in your inbox. Downloads go to <code>${tilde(d.dir)}</code>.</p>
         ${fits.length ? fits.map(deck) : html`<section class="box"><div class="t">no decks for ${mineNames()} yet</div>
           <p class="muted-p">The library is new, and its decks come from learners who build one with Panko. Yours could be the
-          first: once you have cards you're happy with, <code>panko publish</code> makes a deck others can add, after checking
+          first: once you have cards you're happy with, <a href="#/library/share">share yours</a> makes a deck others can add, after checking
           every picture's licence and leaving out anything personal. It never uploads anything; that stays your step.</p></section>`}
         ${others.length ? html`<details class="mt"><summary>${plural(others.length, 'deck')} for other languages or varieties</summary>${others.map(deck)}</details>` : ''}`}`);
   actions(el, {
@@ -1610,6 +1618,138 @@ VIEWS.library = async el => {
         ${n((x.counts?.words || 0) + (x.counts?.phrases || 0))} cards through the usual checks. ${act ? 'New cards become active straight away.' : 'New cards land in your inbox.'} Free.</p>`)) return;
       startJob('/library/get', { id: x.id, activate: !!act }, () => VIEWS.library(el));
     },
+  });
+};
+
+// ---- publish ------------------------------------------------------------------------------------------------------
+const slugify = t => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+const fsize = b => b >= 1e6 ? `${(b / 1e6).toFixed(b >= 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round((b || 0) / 1e3))} KB`;
+const ISSUE_MAX = 25e6;          // the biggest file GitHub takes in an issue
+const BUILT_KIND = {
+  'panko.zip': 'the deck for Panko: what the library hands out',
+  apkg: 'the same deck for Anki, for people without Panko',
+  'index.json': 'its entry for the library\'s list of decks',
+  'report.md': 'for you only: what was left out and why (it names your sources, so don\'t upload it)',
+};
+
+VIEWS.publish = () => go('#/library/share');       // the old address
+
+VIEWS.share = async (el, r) => {
+  const d = await api('/publish');
+  const pre = r?.q || {};
+  const hosted = S.meta?.hosted, live = d.live || {};
+  const liveNote = b => live[b.id] === b.version ? html`<span class="ok">✔ in the library</span>`
+    : live[b.id] > b.version ? html`<span class="faint">the library has v${live[b.id]}</span>`
+    : html`<span class="dim">not in the library yet</span>`;
+  const form = () => {
+    const vars = $$('[data-var]', el).filter(x => x.checked).map(x => x.dataset.var);
+    return { title: $('#p-title').value.trim(), id: $('#p-id').value.trim(), description: $('#p-desc').value.trim(),
+      varieties: vars, tag: $('#p-tag').value, audio: $('#p-audio').checked };
+  };
+  put(el, html`<div class="page-h"><h1>library</h1>${libTabs('share')}<span class="sub">your cards, as a deck other learners can add</span></div>
+    <p class="muted-p mt">Panko builds the deck and checks it: every picture needs a licence that allows sharing, sentences only come from sources you
+      say are public, and nothing naming a person from your private sources goes in. It never uploads anything: handing it to the library is your step.</p>
+    ${!d.cards ? html`<section class="box"><p class="empty">No active cards yet. A deck is made from your active cards: activate some from the <a href="#/inbox">inbox</a> first.</p></section>`
+    : html`<section class="box"><div class="t">what goes in</div>
+      <div class="form mt">
+        <label class="f"><span>title</span><input id="p-title" placeholder="Food and the market" value="${pre.title || ''}"></label>
+        <label class="f"><span>id <span class="faint">lowercase, for the library</span></span><input id="p-id" placeholder="food-and-the-market" value="${pre.id || ''}"></label>
+        <label class="f wide"><span>description <span class="faint">a sentence or two for the library page</span></span><textarea id="p-desc" rows="2" placeholder="Everyday words for shopping and cooking, with photos and audio.">${pre.description || ''}</textarea></label>
+        ${d.varieties.length > 1 ? html`<div class="f wide"><span>varieties</span><div class="acts">${d.varieties.map(v => html`<label class="chk-l"><input type="checkbox" data-var="${v.name}" ${v.cards ? 'checked' : 'disabled'}> ${V(v.name).title} <span class="dim">${n(v.cards)}</span></label>`)}</div></div>` : ''}
+        <label class="f"><span>cards</span><select id="p-tag"><option value="">all active cards (${n(d.cards)})</option>${d.tags.map(([t, c]) => html`<option value="${t}">tagged ${tagName(t)} (${n(c)})</option>`)}</select></label>
+        <label class="f"><span>audio</span><label class="chk-l"><input type="checkbox" id="p-audio" checked> include the audio clips</label></label>
+      </div>
+      <div class="acts mt"><button class="pri" data-a="check">check it</button><span class="dim">free; nothing is written yet</span></div>
+      <div id="p-check"></div></section>`}
+    <div id="p-hand"></div>
+    ${d.built.length ? html`<section class="box"><div class="t">built before</div><table class="t"><tbody>${d.built.map(b => html`<tr>
+      <td>${b.title}</td><td class="dim nw">v${b.version}</td><td class="nw">${liveNote(b)}</td><td class="dim nw">${ago(b.made)} ago</td>
+      <td class="nw"><button class="link" data-a="hand" data-stem="${b.stem}">hand it over</button></td></tr>`)}</tbody></table>
+      <p class="faint mt-s">In <code>${tilde(d.dir)}</code>.</p></section>` : ''}`);
+
+  const checked = r => {
+    const lo = r.left_out, priv = Object.entries(r.private_sources || {}).filter(([s]) => s !== '(no source)');
+    put($('#p-check'), html`<hr>
+      <div class="kv"><span class="k">version</span><span class="v">v${r.version}</span>
+        <span class="k">cards</span><span class="v acc">${n(r.cards)}</span>
+        <span class="k">pictures</span><span class="v">${n(r.pictures)} <span class="dim">${Object.entries(r.picture_licences).map(([k, v]) => `${k} ${n(v)}`).join(', ')}</span></span>
+        <span class="k">audio</span><span class="v">${n(r.audio)}${r.audio_not_made ? html` <span class="warn">${n(r.audio_not_made)} not made yet: make them on the sync page first, or they're left out</span>` : ''}</span>
+        <span class="k">size</span><span class="v">about ${fsize(r.bytes_estimate)} of pictures and audio</span></div>
+      <h4 class="sub-h">left out</h4>
+      <ul class="plain">
+        ${lo.doubtful ? html`<li>${plural(lo.doubtful, 'doubtful card')} (a check held ${lo.doubtful === 1 ? 'it' : 'them'}: see <a href="#/cards?status=active&flag=doubtful">doubtful cards</a>)</li>` : ''}
+        ${lo.pictures ? html`<li>${plural(lo.pictures, 'picture')} whose licence doesn't allow sharing or can't be read (the card goes without)</li>` : ''}
+        ${lo.examples_from_private_sources ? html`<li>${plural(lo.examples_from_private_sources, 'example sentence')} from sources you haven't said are public</li>` : ''}
+        ${lo.cards_naming_someone ? html`<li>${plural(lo.cards_naming_someone, 'card')} whose word or meaning names someone from a private source</li>` : ''}
+        ${r.scrubbed ? html`<li>${plural(r.scrubbed, 'card')} kept without a note or sentence that named someone</li>` : ''}
+        ${!(lo.doubtful + lo.pictures + lo.examples_from_private_sources + lo.cards_naming_someone + r.scrubbed) ? html`<li class="dim">nothing</li>` : ''}
+      </ul>
+      ${r.words_without_example ? html`<p class="dim">${plural(r.words_without_example, 'word')} will have no example sentence left in the deck.</p>` : ''}
+      ${priv.length || r.public_sources.length ? html`<h4 class="sub-h">sources whose sentences may be shared</h4>
+        <p class="muted-p">Tick a source only if its licence allows sharing: something in the public domain, an openly licensed course, or your own writing. A paid textbook or your teacher's lessons stay unticked.</p>
+        <div class="acts">${r.public_sources.map(s => html`<label class="chk-l"><input type="checkbox" data-src="${s}" checked> ${s}</label>`)}
+          ${priv.map(([s, c]) => html`<label class="chk-l"><input type="checkbox" data-src="${s}"> ${s} <span class="dim">${n(c)}</span></label>`)}
+          <button data-a="sources">save and check again</button></div>` : ''}
+      ${r.audio ? html`<p class="faint mt">Audio: make sure your voice provider's plan lets you share its audio in a free deck. If you're not sure, untick the audio.</p>` : ''}
+      <details class="mt"><summary>the full report <span class="dim">for you only: it names your sources</span></summary><pre class="report">${r.report}</pre></details>
+      <div class="acts mt"><button class="pri" data-a="build" ${r.cards ? '' : 'disabled'}>build v${r.version}</button>
+        <span class="dim">${d.apkg ? 'the pack for Panko and an .apkg for Anki' : 'the pack for Panko (no .apkg: Anki\'s library isn\'t installed here)'}; free</span></div>`);
+  };
+
+  const handOver = b => {
+    const repo = d.repo, e = b.entry || {};
+    const up = b.files.filter(f => f.kind === 'panko.zip' || f.kind === 'index.json');
+    const big = up.filter(f => f.bytes > ISSUE_MAX);
+    const body = [`**${e.title || b.title}** v${e.version || ''}`, ...(e.description ? ['', e.description] : []),
+      '', `${n(e.counts?.words)} words, ${n(e.counts?.phrases)} phrases, ${n(e.counts?.pictures)} pictures, ${n(e.counts?.audio)} audio clips.`,
+      '', 'Files: (drop the .panko.zip and .index.json here, or paste links to them)', '',
+      '<details><summary>index entry</summary>', '', '```json', JSON.stringify(e, null, 1), '```', '</details>'].join('\n');
+    let issue = `https://github.com/${repo}/issues/new?` + new URLSearchParams({ title: `New deck: ${e.title || b.title} v${e.version || ''}`, body });
+    if (issue.length > 7500) issue = `https://github.com/${repo}/issues/new?` + new URLSearchParams({ title: `New deck: ${e.title || b.title} v${e.version || ''}`, body: body.split('<details>')[0] + 'The index entry is in the attached .index.json.' });
+    put($('#p-hand'), html`<section class="box accent" id="p-hand-box"><div class="t">hand it over <span class="dim">${b.stem}</span></div>
+      <ul class="files">${b.files.map(f => html`<li><a href="/publish/file/${encodeURIComponent(f.name)}" download>${f.name}</a> <span class="dim">${fsize(f.bytes)}</span> <span class="faint">${BUILT_KIND[f.kind] || ''}</span></li>`)}</ul>
+      ${b.apkg_skipped ? html`<p class="faint">No .apkg: ${b.apkg_skipped}</p>` : ''}
+      ${hosted ? '' : html`<div class="acts mt-s"><button data-a="folder">open the folder</button></div>`}
+      ${b.own_repo || d.own_repo ? html`<h4 class="sub-h">to your library, ${repo}</h4>
+        <ol class="steps">${(b.upload || []).map(s => html`<li><span><code>${s}</code></span></li>`)}</ol>
+        <div class="acts"><button data-a="copy" data-v="${(b.upload || [])[0] || ''}">copy the first command</button></div>`
+      : html`<h4 class="sub-h">to the library, ${repo}</h4>
+        <ol class="steps">
+          <li><span><a class="btn pri" href="${issue}" target="_blank" rel="noopener">open a new-deck request on GitHub</a> (a free GitHub account is needed). It's filled in with the deck's entry.</span></li>
+          <li><span>Download ${up.map((f, i) => html`${i ? ' and ' : ''}<b>${f.name}</b>`)} above and drag them into the request.
+            ${big.length ? html`<span class="warn">GitHub takes files up to 25 MB there, and ${big.map(f => `${f.name} is ${fsize(f.bytes)}`).join(', ')}: put ${big.length === 1 ? 'it' : 'them'} somewhere with a download link (Google Drive, Dropbox, …) and paste the link in the request instead.</span>` : ''}
+            The .apkg is optional (GitHub only takes it zipped).</span></li>
+          <li><span>Send it. The library's keeper checks the deck and adds it to the list; then it shows on everyone's library page.</span></li>
+          <li><span>Keep the <b>.report.md</b> to yourself: it names your sources.</span></li></ol>
+        ${(b.upload || []).length ? html`<details class="mt"><summary>if you look after the library yourself</summary><ol class="steps">${b.upload.map(s => html`<li><span><code>${s}</code></span></li>`)}</ol></details>` : ''}`}
+    </section>`);
+    $('#p-hand-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const titleIn = $('#p-title'), idIn = $('#p-id');
+  if (titleIn) {
+    let typedId = !!idIn.value;
+    idIn.oninput = () => { typedId = !!idIn.value; };
+    titleIn.oninput = () => { if (!typedId) idIn.value = slugify(titleIn.value); };
+  }
+  const check = async () => {
+    const f = form();
+    if (!f.title) return toast('give the deck a title first', 'bad');
+    put($('#p-check'), html`<p class="dim mt">checking…</p>`);
+    try { checked(await api('/publish/check', { body: f })); }
+    catch (e) { put($('#p-check'), errorBox(e)); }
+  };
+  actions(el, {
+    check,
+    sources: async () => {
+      const names = $$('[data-src]', el).filter(x => x.checked).map(x => x.dataset.src);
+      try { await api('/publish/sources', { body: { public_sources: names } }); toast('saved'); await check(); }
+      catch (e) { toast(html`<span class="bad">✘</span> ${e.message}`, 'bad', 0); }
+    },
+    build: () => startJob('/publish', form(), j => { if (j.result) handOver({ ...j.result, title: form().title }); }),
+    hand: b => handOver(d.built.find(x => x.stem === b.dataset.stem)),
+    folder: async () => { try { await api('/open', { body: { what: 'exports' } }); } catch (e) { toast(e.message, 'bad'); } },
+    copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('copied'); } catch { toast('select the text and copy it', 'bad'); } },
   });
 };
 
@@ -2009,6 +2149,11 @@ const HOWTO = [
   ['share a deck with a friend', () => html`<p>On <a href="#/sync">sync</a>, make an .apkg of your active cards: with
     pictures and audio, without your review history or anything personal. Ready-made decks from others are in the
     <a href="#/library">library</a>.</p>`],
+  ['put a deck in the library', () => html`<p>On the library's <a href="#/library/share">share yours</a> tab, give the deck a title
+    and choose which cards go in, then <b>check it</b>: it shows what's left out (pictures whose licence doesn't allow sharing,
+    sentences from sources you haven't said are public, anything naming a person from your private sources). Tick the sources
+    whose licence allows sharing, then <b>build</b>. Panko never uploads: download the files and send them to the library with
+    the new-deck request it fills in for you.</p>`],
   ['learn another language', () => html`<p>In <a href="#/setup">setup</a>, under your languages, choose <b>add a
     language</b>. It gets its own deck, reading instructions, references and voices, beside the languages you have;
     then download its references on the same page. A deck or source in it says so with <b>teaches</b> when you add

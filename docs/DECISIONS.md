@@ -838,6 +838,15 @@ same. Which collection: `[anki] collection` or `profile`, else the only or the m
 offers the others. Hosted Panko, or a deck from another computer, still comes in as an .apkg, and the MCP export is
 kept only for when there is no Anki folder on the computer.
 
+## Publishing from the hub hands over an issue, not an upload (2026-12-05)
+Publishing was terminal-only. The library page's "share yours" tab (beside "browse": getting decks and sharing yours are different jobs, for different people, but one place) runs the same `library.publish` (check, then build as a job)
+and ends with the files to download and a "new deck" issue on the library repo, filled in with the deck's entry:
+only the repo's owner can make releases, and Panko still never uploads anything itself. When `[library] repo` is the
+learner's own, the page shows the `gh release create` steps instead. Which sources may share sentences is chosen on
+the page (ticked against the sources the check found) and saved as `[library] public_sources` in `config/hub.toml`.
+The version follows the library's index as well as earlier builds, so a cleaned export folder can't make v1 twice.
+GitHub takes files up to 25 MB in an issue, so the page says when a pack needs a download link instead.
+
 ## Setup downloads the language's references by itself (2026-12-05)
 A first run in a brand-new Panko read a deck and checked 73 words with no reference data at all: the setup page
 listed the references as missing, but nothing asked for them, so every check said "no local evidence; memory only".

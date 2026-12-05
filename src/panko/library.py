@@ -321,7 +321,8 @@ def publish(pack_id: str, title: str, *, out: Path | None = None, varieties: lis
                         "cards_naming_someone": len(left["named"]),
                         "examples_from_private_sources": sum(left["examples"].values())},
            "scrubbed": len(left["scrubbed"]), "words_without_example": len(left["no_example"]), "private_names": len(names),
-           "bytes_estimate": sum(f.stat().st_size for f in [*pics.values(), *sounds.values()]), "dry_run": dry_run}
+           "bytes_estimate": sum(f.stat().st_size for f in [*pics.values(), *sounds.values()]), "dry_run": dry_run,
+           "private_sources": dict(left["examples"].most_common()), "public_sources": public}
     if dry_run:
         return {**rep, "report": _report(meta, rep, left, names, public)}
 

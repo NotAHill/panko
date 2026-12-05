@@ -773,3 +773,14 @@ def test_setup_starts_downloading_the_new_languages_references(env, cfg, monkeyp
     assert j["status"] == "done" and asked == [False]
     assert api._jobs().get(j["id"]).replay["handler"] == "refs_download"    # a restart downloads again, not setup
 
+
+
+def test_publish_page_saves_which_sources_are_public(env, cfg):
+    from panko import config
+    c, _, _ = env
+    r = c.post("/api/publish/sources", json={"public_sources": ["Peace Corps textbook", " ", "Peace Corps textbook"]},
+               headers=H).json()
+    assert r["public_sources"] == ["Peace Corps textbook"]
+    assert config.settings()["library"]["public_sources"] == ["Peace Corps textbook"]
+    assert "Peace Corps" in (cfg / "config" / "hub.toml").read_text()
+    assert not (cfg / "config" / "panko.toml").read_text().count("Peace Corps")

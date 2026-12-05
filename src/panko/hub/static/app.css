@@ -675,3 +675,11 @@ textarea.cfg-text { width: 100%; min-height: 360px; font: 13px/1.5 ui-monospace,
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 
 body.unpaid-model .paid.llm { display: none; }   /* the model's steps on your Claude plan or a local model cost nothing here */
+
+/* publish a deck */
+ul.files { list-style: none; padding: 0; margin: 8px 0 0; }
+ul.files li { padding: 3px 0; }
+pre.report { max-height: 420px; overflow: auto; background: var(--field); border: 1px solid var(--soft); border-radius: var(--r-sm); padding: 12px; margin-top: 8px; }
+.seg a { border-radius: var(--r-xs); padding: 3px 10px; color: var(--dim); text-decoration: none; }
+.seg a:hover { background: var(--hover); color: var(--fg); text-decoration: none; }
+.seg a.on { background: var(--accent); color: var(--on-accent); }

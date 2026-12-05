@@ -1,5 +1,6 @@
 """Panko packs: built from one Panko, imported into another through the normal ingest."""
 import json
+import time
 import zipfile
 from pathlib import Path
 
@@ -9,6 +10,15 @@ from panko import config, library, work
 from panko.anki import sync
 from panko.media import audio
 from panko.store import Store
+
+try:            # imported here, not inside a test: a module imported while config.settings is patched keeps the patch
+    from starlette.testclient import TestClient
+
+    from panko import hub
+    from panko.hub import api
+    from panko.hub.jobs import Jobs
+except ImportError:
+    hub = None
 
 LEARNER = {"learner": {"language": "Moroccan Darija", "varieties": ["darija"]}}
 CLIP = "_panko_proto_fake_berra.mp3"
@@ -251,3 +261,53 @@ def test_a_download_that_doesnt_match_the_index_is_refused(lib, monkeypatch):
         library.fetch(plain, src="https://example.org/index.json", dest=tmp / "dl")
     monkeypatch.setattr(library, "_lib", lambda: {})                    # no index and no repo: the public library
     assert library.index_source().endswith("/NotAHill/panko-decks/main/index.json")
+
+
+def test_the_hub_checks_builds_and_hands_over_a_deck(lib, monkeypatch):
+    """The publish page: what it can be made from, a free check, the build as a job, then the files to download.
+    The next version follows the library's own (offline it follows the builds here)."""
+    if hub is None:
+        pytest.skip("the hub isn't installed")
+    tmp, _ = lib
+    monkeypatch.setattr(api, "_store", lambda: Store(tmp / "pub.db"))
+    monkeypatch.setattr(library, "out_dir", lambda: tmp / "out")
+    monkeypatch.setattr(library, "load_index", lambda src=None: {"format": 1, "decks": [{"id": "darija-test", "version": 3}]})
+    api.JOBS = Jobs()
+    c = TestClient(hub.app("k"), base_url="http://127.0.0.1:8770")
+    c.get("/?t=k", follow_redirects=False)
+    H = {"X-Panko": "1"}
+
+    st = c.get("/api/publish").json()
+    assert st["repo"] == "me/panko-decks" and st["own_repo"] and st["built"] == []
+    assert ["topic::places", 1] in st["tags"] and not any(t.startswith("panko::") for t, _ in st["tags"])
+    assert c.post("/api/publish/check", json={"id": "darija-test"}, headers=H).status_code == 400   # no title
+    assert c.post("/api/publish/check", json={"id": "Not A Slug", "title": "x"}, headers=H).status_code == 400
+    body = {"id": "darija-test", "title": "Darija test deck", "varieties": ["darija"]}
+    r = c.post("/api/publish/check", json=body, headers=H).json()
+    assert r["version"] == 4 and r["cards"] == 4 and r["dry_run"]
+    assert r["private_sources"] == {"Lesson with my teacher": 1} and r["public_sources"] == ["Peace Corps textbook"]
+    assert not (tmp / "out").exists()
+
+    job = c.post("/api/publish", json=body, headers=H).json()["job"]
+    for _ in range(400):
+        j = c.get(f"/api/jobs/{job['id']}").json()
+        if j["status"] in ("done", "failed"):
+            break
+        time.sleep(0.05)
+    assert j["status"] == "done", j.get("error")
+    res = j["result"]
+    kinds = [f["kind"] for f in res["files"]]
+    assert res["stem"] == "darija-test-v4" and {"panko.zip", "index.json", "report.md"} <= set(kinds)
+    assert res["entry"]["id"] == "darija-test" and "me/panko-decks" in res["upload"][0]
+    pack = next(f["name"] for f in res["files"] if f["kind"] == "panko.zip")
+    assert c.get(f"/publish/file/{pack}").content[:2] == b"PK"
+    assert c.get("/publish/file/darija-test-v4.report.md").status_code == 200
+    assert c.get("/publish/file/..%2Fpub.db").status_code == 404
+    built = c.get("/api/publish").json()["built"]
+    assert built[0]["stem"] == "darija-test-v4" and built[0]["files"][0]["kind"] == "panko.zip"
+    assert (built[0]["id"], built[0]["version"]) == ("darija-test", 4)
+    assert c.get("/api/publish").json()["live"] == {"darija-test": 3}           # v4 isn't in the library yet
+    monkeypatch.setattr(library, "decks", lambda src=None: [])
+    assert c.get("/api/library").json()["mine"] == {"darija-test": 4}           # the browse tab marks your decks
+    monkeypatch.setattr(library, "load_index", lambda src=None: (_ for _ in ()).throw(OSError("offline")))
+    assert c.post("/api/publish/check", json=body, headers=H).json()["version"] == 5

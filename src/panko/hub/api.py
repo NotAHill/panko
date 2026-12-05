@@ -99,7 +99,7 @@ def _jobs() -> Jobs:
 
 # steps that add files (downloads, packages, audio, pictures, pages): stopped while the Panko is at its quota.
 # Collecting finished batches is never stopped: those answers are paid for already.
-GROWS = {"export", "library", "audio", "draw", "pictures-apply", "picture-search", "add-deck", "refs", "run",
+GROWS = {"export", "publish", "library", "audio", "draw", "pictures-apply", "picture-search", "add-deck", "refs", "run",
          "transcribe", "pictures"}
 
 
@@ -1048,7 +1048,7 @@ def library_state(req: Req):
     """The library's decks, with what fits this Panko and what you have. A library that can't be reached says why."""
     from panko import library
     src = library.index_source()
-    out = {"source": src, "dir": _shown(library_dir_safe()), "decks": [], "error": ""}
+    out = {"source": src, "dir": _shown(library_dir_safe()), "decks": [], "error": "", "mine": _mine()}
     if not src:
         out["error"] = "no library set"
         return out
@@ -1092,6 +1092,170 @@ def library_get(req: Req):
         return {k: r[k] for k in ("pack", "version", "new", "known", "activated", "other_varieties") if k in r} | \
             {"held": len(r["held"]), "rejected_again": len(r["rejected_again"])}
     return _start("library", f"Get {d.get('title', did)}", run)
+
+
+# ---- publish --------------------------------------------------------------------------------------------------------
+
+ORDER = ["panko.zip", "apkg", "index.json", "report.md"]
+BUILT = re.compile(r"(?P<stem>[a-z0-9][a-z0-9-]{1,47}-v\d+)\.(?P<kind>panko\.zip|apkg|index\.json|report\.md)")
+
+
+def _library_repo() -> tuple[str, bool]:
+    """(the library repo, whether config names it: else the public one)."""
+    from panko import library
+    repo = library._lib().get("repo", "")
+    return repo or library.PUBLIC_REPO, bool(repo)
+
+
+def _built() -> list[dict]:
+    """Decks built for the library earlier, newest first: [{stem, files [{name, kind, bytes}], made}]."""
+    from panko import library
+    by: dict[str, list] = {}
+    d = library.out_dir()
+    for f in d.iterdir() if d.is_dir() else []:
+        if (m := BUILT.fullmatch(f.name)) and f.is_file():
+            by.setdefault(m["stem"], []).append(f)
+    out = []
+    for stem, fs in by.items():
+        entry = next((f for f in fs if f.name.endswith(".index.json")), None)
+        try:
+            meta = json.loads(entry.read_text(encoding="utf-8")) if entry else {}
+        except (OSError, json.JSONDecodeError):
+            meta = {}
+        decks = [f for f in fs if f.name.endswith((".panko.zip", ".apkg"))]
+        out.append({"stem": stem, "id": stem.rsplit("-v", 1)[0], "version": int(stem.rsplit("-v", 1)[1]),
+                    "title": meta.get("title", stem), "made": max(f.stat().st_mtime for f in fs),
+                    "entry": meta, "upload": library.upload_steps(meta, decks, None) if meta.get("id") else [],
+                    "files": [{"name": f.name, "kind": BUILT.fullmatch(f.name)["kind"], "bytes": f.stat().st_size}
+                              for f in sorted(fs, key=lambda f: ORDER.index(BUILT.fullmatch(f.name)["kind"]))]})
+    return sorted(out, key=lambda b: -b["made"])
+
+
+def _mine() -> dict[str, int]:
+    """{deck id: the newest version you built} for the decks you made here."""
+    mine: dict[str, int] = {}
+    for b in _built():
+        pid, v = b["stem"].rsplit("-v", 1)
+        mine[pid] = max(mine.get(pid, 0), int(v))
+    return mine
+
+
+def _live() -> dict[str, int]:
+    """{deck id: its version in the library}, or {} when the library can't be reached."""
+    from panko import library
+    try:
+        return {d["id"]: int(d.get("version", 1)) for d in library.load_index().get("decks", []) if d.get("id")}
+    except Exception:  # noqa: BLE001  offline: the page still works
+        return {}
+
+
+@api("GET", "/publish")
+def publish_state(req: Req):
+    """What a deck for the library can be made from: varieties and tags of your active cards, the library repo,
+    the sources whose sentences may be shared, and the decks built before."""
+    import importlib.util
+
+    from panko import library
+    from panko.config import settings
+    es = [e for e in _store().entries("active") if "panko::doubtful" not in e.get("tags", [])]
+    per: dict[str, int] = {}
+    tags: dict[str, int] = {}
+    for e in es:
+        per[e["variety"]] = per.get(e["variety"], 0) + 1
+        for t in e.get("tags", []):
+            if not t.startswith("panko::"):
+                tags[t] = tags.get(t, 0) + 1
+    known = settings().get("learner", {}).get("varieties", [])
+    repo, own = _library_repo()
+    lib = library._lib()
+    return {"varieties": [{"name": v, "cards": per.get(v, 0)} for v in dict.fromkeys([*known, *per])],
+            "tags": sorted(([t, n] for t, n in tags.items()), key=lambda x: (-x[1], x[0]))[:80],
+            "cards": len(es), "repo": repo, "own_repo": own, "licence": library.text_licence(),
+            "public_sources": list(lib.get("public_sources", [])), "private_names": len(lib.get("private_names", [])),
+            "apkg": importlib.util.find_spec("anki") is not None, "dir": _shown(library.out_dir()), "built": _built(),
+            "live": _live()}
+
+
+def _publish_args(req: Req) -> dict:
+    b = req.body
+    pid, title = str(b.get("id", "")).strip(), str(b.get("title", "")).strip()
+    if not title:
+        raise ValueError("give the deck a title")
+    return {"pack_id": pid, "title": title, "varieties": [str(v) for v in b.get("varieties") or []] or None,
+            "tag": str(b.get("tag", "")), "description": str(b.get("description", "")).strip(),
+            "audio_files": bool(b.get("audio", True)), "version": _published_version(pid)}
+
+
+def _published_version(pid: str) -> int | None:
+    """The next version after the library's own and the ones built here, so a version is never made twice."""
+    from panko import library
+    try:
+        seen = [int(d.get("version", 0)) for d in library.load_index().get("decks", []) if d.get("id") == pid]
+    except Exception:  # noqa: BLE001  offline: the builds here still count
+        seen = []
+    seen += [int(m["stem"].rsplit("-v", 1)[1]) for f in (library.out_dir().iterdir() if library.out_dir().is_dir()
+             else []) if (m := BUILT.fullmatch(f.name)) and m["stem"].rsplit("-v", 1)[0] == pid]
+    return max(seen) + 1 if seen else None
+
+
+@api("POST", "/publish/check")
+def publish_check(req: Req):
+    """What would go in the deck and what would be left out (nothing written, nothing spent)."""
+    from panko import library
+    return library.publish(**_publish_args(req), dry_run=True, store=_store())
+
+
+@api("POST", "/publish/sources")
+def publish_sources(req: Req):
+    """{"public_sources": [...]}: the sources whose sentences may go in a published deck (saved in hub.toml)."""
+    from panko.config import save_choices
+    names = list(dict.fromkeys(str(n).strip() for n in req.body.get("public_sources") or [] if str(n).strip()))
+    save_choices("library", {"public_sources": names})
+    return {"public_sources": names}
+
+
+@api("POST", "/publish")
+def publish_build(req: Req):
+    """Build the deck for the library (a job): the pack, the .apkg, its index entry and your report, ready to hand
+    over. Panko never uploads anything."""
+    from panko import library
+    from panko.config import room_for
+    args = _publish_args(req)
+    check = library.publish(**args, dry_run=True, store=_store())
+    import shutil
+    need = 3 * check["bytes_estimate"] + (50 << 20)            # the pack, the .apkg and the .apkg's scratch room
+    room_for(need)
+    dest = library.out_dir()
+    dest.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(dest).free < need:
+        raise ValueError(f"building it needs about {need / 1e6:,.0f} MB free in {_shown(dest)}: free some room, or "
+                         "set [export] dir to a bigger disk")
+
+    def run(job: Job):
+        job.say(f"building {args['title']} v{check['version']}: {check['cards']} cards, {check['pictures']} pictures, "
+                f"{check['audio']} audio clips")
+        r = library.publish(**args, store=_store())
+        files = [Path(f) for f in r["files"]] + [Path(r["entry"]), Path(r["report"])]
+        entry = json.loads(Path(r["entry"]).read_text(encoding="utf-8"))
+        job.say("made " + ", ".join(f"{f.name} ({f.stat().st_size / 1e6:.1f} MB)" for f in files[:-2]))
+        repo, own = _library_repo()
+        return {"version": r["version"], "cards": r["cards"], "stem": f"{args['pack_id']}-v{r['version']}",
+                "files": [{"name": f.name, "kind": BUILT.fullmatch(f.name)["kind"], "bytes": f.stat().st_size}
+                          for f in files], "entry": entry, "upload": r["upload"], "repo": repo, "own_repo": own,
+                "apkg_skipped": r.get("apkg_skipped", "")}
+    return _start("publish", f"Build {args['title']} for the library", run)
+
+
+async def publish_file(request: Request):
+    """A file built by /publish, as a download."""
+    from panko import library
+    name = request.path_params["name"]
+    p = library.out_dir() / name
+    if not BUILT.fullmatch(name) or not p.is_file():
+        return JSONResponse({"error": "no such file"}, 404)
+    kind = "application/json" if name.endswith(".json") else "text/markdown" if name.endswith(".md") \
+        else "application/octet-stream"
+    return FileResponse(p, filename=name, media_type=kind)
 
 
 # ---- pictures ------------------------------------------------------------------------------------------------------
@@ -1847,11 +2011,12 @@ def refs_download(req: Req):
 
 @api("POST", "/open")
 def open_path(req: Req):
-    """Open the config file or the Panko folder in this computer's own app (local hub only)."""
-    from panko import setup
+    """Open the config file, the Panko folder or the folder of built packages in this computer's own app (local hub
+    only)."""
+    from panko import library, setup
     from panko.config import ROOT
     _local_only("opening files on the computer")
-    what = {"config": setup.CONFIG, "folder": ROOT}.get(req.body.get("what", ""))
+    what = {"config": setup.CONFIG, "folder": ROOT, "exports": library.out_dir()}.get(req.body.get("what", ""))
     if not what or not what.exists():
         raise ValueError("nothing to open")
     cmd = ["open", str(what)] if sys.platform == "darwin" else ["xdg-open", str(what)] \
