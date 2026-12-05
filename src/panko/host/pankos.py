@@ -25,6 +25,12 @@ from pathlib import Path
 PASS_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "PANKO_CAMEL_PYTHON", "CAMELTOOLS_DATA", "SSL_CERT_FILE", "PANKO_DEMO_URL")
 SHARED_PREFIX = "PANKO_DEFAULT_"
 DEMO_FILE = "demo.mp4"          # a demo video the front door serves itself, in its data folder
+VIDEOS_DIR = "videos"           # the walkthrough videos (help.VIDEOS), when the front door serves them itself
+
+
+def has_videos(data: Path) -> bool:
+    from panko import help
+    return bool(help.VIDEOS) and (data / VIDEOS_DIR / f"{help.VIDEOS[0]['id']}.mp4").is_file()
 START_TIMEOUT = 30
 
 
@@ -70,6 +76,8 @@ class Pankos:
             env["PANKO_POOL_URL"] = self.pool_url
         if (self.data / DEMO_FILE).is_file():    # the front door's own demo video wins (its help page links to it)
             env["PANKO_DEMO_URL"] = "/host/" + DEMO_FILE
+        if has_videos(self.data):                # and its videos, for each Panko's help page
+            env["PANKO_VIDEOS_URL"] = f"/host/{VIDEOS_DIR}/"
         return env
 
     def alive(self, uid: str) -> Running | None:

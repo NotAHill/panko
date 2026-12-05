@@ -784,3 +784,15 @@ def test_publish_page_saves_which_sources_are_public(env, cfg):
     assert config.settings()["library"]["public_sources"] == ["Peace Corps textbook"]
     assert "Peace Corps" in (cfg / "config" / "hub.toml").read_text()
     assert not (cfg / "config" / "panko.toml").read_text().count("Peace Corps")
+
+
+def test_the_help_page_lists_the_videos_once_they_are_somewhere(env, monkeypatch):
+    from panko import help
+    c, _, _ = env
+    monkeypatch.setattr(help, "VIDEOS", [{"id": "01-start", "title": "Start", "about": "Setup.", "minutes": 2}])
+    monkeypatch.setattr(help, "VIDEOS_URL", "")
+    monkeypatch.delenv("PANKO_VIDEOS_URL", raising=False)
+    assert c.get("/api/meta").json()["help"]["videos"] == []                 # nowhere to watch them: not listed
+    monkeypatch.setenv("PANKO_VIDEOS_URL", "https://example.org/v")
+    v = c.get("/api/meta").json()["help"]["videos"][0]
+    assert v["src"] == "https://example.org/v/01-start.mp4" and v["captions"].endswith("/01-start.vtt")

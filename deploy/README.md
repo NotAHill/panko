@@ -100,9 +100,11 @@ health check, and starts it once more if it didn't start.
   that failed in the last day, and what happened lately (a Panko that stopped by itself, with its last log lines;
   a Panko that failed to start; the disk getting low). `/host/health` answers 503 when the disk is nearly full or
   the database doesn't answer.
-- **A demo video** on the sign-in and install pages: copy an mp4 to `/srv/panko/demo.mp4` (no restart needed;
-  each user's help page links to it too). Or set `PANKO_DEMO_URL` in `deploy/.env` to a video elsewhere, shown as a
-  link.
+- **The walkthrough videos** on the sign-in and install pages and every user's help page: copy the folder of
+  `<id>.mp4`, `<id>.jpg` and `<id>.vtt` files (ids in `src/panko/help.py`, `VIDEOS`) to `/srv/panko/videos/`. No
+  restart for the front door's pages; a user's Panko picks them up the next time it starts.
+- **A single demo video** instead: copy an mp4 to `/srv/panko/demo.mp4` (no restart needed; each user's help page
+  links to it too). Or set `PANKO_DEMO_URL` in `deploy/.env` to a video elsewhere, shown as a link.
 - **Alerts on your phone:** set `PANKO_ALERT_URL` in `deploy/.env` (an ntfy.sh topic with a long random name, then
   subscribe to it in the ntfy app) and update. Alerts say what happened, never anyone's content, and the same one
   comes at most every 6 hours.

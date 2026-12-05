@@ -372,3 +372,29 @@ def test_people_near_their_disk_limit_are_shown_and_alerted(data, monkeypatch):
     post(c, "/host/login", {"name": "amal", "password": PW})
     page = c.get("/host/account").text
     assert "full" in page and "wait until there is room" in page
+
+
+def test_the_walkthrough_videos_show_once_the_front_door_has_them(data, monkeypatch):
+    """The landing pages show the walkthrough videos from the front door's own videos/ folder (the first open, the
+    rest folded), serve their files to anyone, and tell each Panko where they are for its help page."""
+    from panko import help
+    from panko.host.pankos import Pankos
+    monkeypatch.delenv("PANKO_VIDEOS_URL", raising=False)
+    monkeypatch.setattr(help, "VIDEOS_URL", "")
+    monkeypatch.setattr(help, "VIDEOS", [{"id": "01-start", "title": "Start <here>", "about": "Setup.", "minutes": 2},
+                                         {"id": "02-read", "title": "Read a source", "about": "Units.", "minutes": 3}])
+    c = client(host_app.app(data))
+    assert "<video" not in c.get("/host/install").text and c.get("/host/videos/01-start.mp4").status_code == 404
+    v = data / "videos"
+    v.mkdir()
+    (v / "01-start.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    (v / "01-start.vtt").write_text("WEBVTT\n")
+    for path in ("/host/login", "/host/install"):
+        t = c.get(path).text
+        assert 'src="/host/videos/01-start.mp4"' in t and 'src="/host/videos/01-start.vtt"' in t
+        assert "Start &lt;here&gt;" in t and '<details class="vid"><summary><b>Read a source' in t
+    assert c.get("/host/videos/01-start.mp4").headers["content-type"] == "video/mp4"
+    assert c.get("/host/videos/01-start.vtt").headers["content-type"].startswith("text/vtt")
+    assert c.get("/host/videos/01-start.vtt").headers["access-control-allow-origin"] == "*"
+    assert c.get("/host/videos/..%2Fhost.db").status_code != 200 and c.get("/host/videos/x.txt").status_code == 404
+    assert Pankos(data).env("u1", "s", None)["PANKO_VIDEOS_URL"] == "/host/videos/"

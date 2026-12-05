@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -31,7 +32,7 @@ from panko import help
 from panko.host import oauth
 from panko.host.oauth import OAuth, OAuthError
 from panko.host.pages import ago, e, page, quota_line
-from panko.host.pankos import DEMO_FILE, Pankos
+from panko.host.pankos import DEMO_FILE, VIDEOS_DIR, Pankos, has_videos
 from panko.host.pool import Pool
 from panko.host.store import HostStore
 from panko.host.watch import Watch, checks
@@ -495,7 +496,34 @@ def app(data: Path | str, **opts) -> Starlette:
             return Response("no demo here", 404)
         return FileResponse(f, media_type="video/mp4", headers={"Cache-Control": "max-age=3600"})
 
+    async def video(req: Request):
+        """A walkthrough video, its poster or its captions, for anyone: from `videos/` in the data folder."""
+        name = req.path_params["name"]
+        f = door.data / VIDEOS_DIR / name
+        kind = {"mp4": "video/mp4", "jpg": "image/jpeg", "vtt": "text/vtt"}.get(name.rsplit(".", 1)[-1])
+        if not kind or not re.fullmatch(r"[a-z0-9-]+\.(mp4|jpg|vtt)", name) or not f.is_file():
+            return Response("no such video", 404)
+        # any site may play them, captions included (a Panko on someone's own computer asks with crossorigin)
+        return FileResponse(f, media_type=kind, headers={"Cache-Control": "max-age=3600",
+                                                         "Access-Control-Allow-Origin": "*"})
+
+    def video_tag(v: dict, preload: str) -> str:
+        return (f'<video controls playsinline preload="{preload}" poster="{e(v["poster"])}" src="{e(v["src"])}">'
+                f'<track kind="captions" srclang="en" label="English" src="{e(v["captions"])}"></video>')
+
     def demo_box() -> str:
+        """The walkthrough videos when there are some to watch (the first one open, the rest folded), else the demo."""
+        vids = help.videos(f"/host/{VIDEOS_DIR}/" if has_videos(door.data) else "")
+        if vids:
+            first, rest = vids[0], vids[1:]
+            more = "".join(f'<details class="vid"><summary><b>{e(v["title"])}</b> <span class="faint">{e(v["minutes"])} '
+                           f'min</span></summary><p class="muted">{e(v["about"])}</p>{video_tag(v, "none")}</details>'
+                           for v in rest)
+            return (f'<section class="box"><div class="t">see it first</div>{video_tag(first, "metadata")}'
+                    f'<p><b>{e(first["title"])}</b> <span class="faint">{e(first["minutes"])} min</span><br>'
+                    f'<span class="muted">{e(first["about"])}</span></p>'
+                    + (f'<div class="t" style="margin-top:18px">the rest, one part at a time</div>{more}' if rest else "")
+                    + '</section>')
         if (door.data / DEMO_FILE).is_file():
             return ('<section class="box"><div class="t">see it first</div><video controls preload="metadata" '
                     f'src="/host/{DEMO_FILE}"></video></section>')
@@ -800,7 +828,7 @@ def app(data: Path | str, **opts) -> Starlette:
               Route("/host/admin/withdraw/{n:int}", admin_withdraw, methods=["POST"]),
               Route("/host/admin/user/{uid}", admin_user, methods=["GET", "POST"]),
               Route("/host/admin/export/{uid}", admin_export), Route("/host/logo.svg", logo),
-              Route("/host/" + DEMO_FILE, demo),
+              Route("/host/" + DEMO_FILE, demo), Route(f"/host/{VIDEOS_DIR}/{{name}}", video),
               Route("/host/health", health),
               Route("/host/account/connection/{gid}", end_connection, methods=["POST"]),
               Route("/host/account/anki", account_device, methods=["POST"]),

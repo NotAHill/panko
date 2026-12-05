@@ -860,3 +860,15 @@ language" stopped demanding a script for languages without a preset: it takes it
 (`lang/known.py`), and one Panko doesn't know gets any script, written as `script = ""` so the main language's script
 doesn't carry over.
 
+## Walkthrough videos: short, one per part, files outside the repo (2026-12-05)
+One long demo would be watched once and never found again. Instead there are 15 short narrated videos, each about
+one part of Panko, so the help page and the sign-in page can show the one a learner needs. They're cut from screen
+recordings: dead time (pages loading, a crashed page) is cut, private text is blurred where it shows (the browser's
+tabs and bookmarks always; a teacher's name, home paths, file pickers, other apps and personal decks only while
+they're on screen), and each gets a title card, a few short notes burned in, and captions from a local transcript.
+The learner's own card counts and spend stay visible. The text (titles, what each shows) is in `help.VIDEOS`, so it
+is translated, tested and versioned with the code; the files (about 100 MB together) are not, since the repo is
+public and installs come from PyPI. They're served from the front door's own `videos/` folder (it tells each hosted
+Panko where, through `PANKO_VIDEOS_URL`), or from `help.VIDEOS_URL` once published somewhere public. With neither,
+the pages show the old single demo or nothing.
+

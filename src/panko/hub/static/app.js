@@ -2171,6 +2171,11 @@ VIEWS.help = async el => {
         ${demo ? html`<a class="btn" href="${demo}" target="_blank" rel="noopener">▶ watch the demo</a>` : ''}
         <button data-a="keys">keyboard shortcuts</button></div>
       <p class="muted-p mt-s">The tour takes about a minute. Every box in the hub has a <b>?</b> beside its title: hover it to see what the box shows. Press <kbd>/</kbd> anywhere to search your cards or run a command.</p></section>
+    ${(h.videos || []).length ? html`<section class="box"><div class="t">videos</div>
+      <p class="muted-p">Short narrated walkthroughs, one part of Panko each. Captions are in the player's menu.</p>
+      ${h.videos.map((v, i) => html`<details class="vid" ${i ? '' : 'open'}><summary><b>${v.title}</b> <span class="faint">${v.minutes} min</span></summary>
+        <p class="muted-p">${v.about}</p>
+        <video controls playsinline ${/^https?:/.test(v.src) ? 'crossorigin' : ''} preload="${i ? 'none' : 'metadata'}" poster="${safeUrl(v.poster)}" src="${safeUrl(v.src)}"><track kind="captions" srclang="en" label="English" src="${safeUrl(v.captions)}"></video></details>`)}</section>` : ''}
     <section class="box"><div class="t">how do I…</div>
       ${HOWTO.map(([q, a]) => html`<details><summary>${q}</summary>${a(hosted)}</details>`)}</section>
     <section class="box"><div class="t">something wrong?</div>

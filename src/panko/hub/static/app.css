@@ -683,3 +683,8 @@ pre.report { max-height: 420px; overflow: auto; background: var(--field); border
 .seg a { border-radius: var(--r-xs); padding: 3px 10px; color: var(--dim); text-decoration: none; }
 .seg a:hover { background: var(--hover); color: var(--fg); text-decoration: none; }
 .seg a.on { background: var(--accent); color: var(--on-accent); }
+
+/* help: the walkthrough videos */
+details.vid { border-top: 1px solid var(--soft); padding: 8px 0; }
+details.vid summary { cursor: pointer; }
+details.vid video { display: block; width: 100%; max-width: 960px; border-radius: var(--r-sm); background: #000; margin-top: 6px; }

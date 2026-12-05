@@ -51,6 +51,8 @@ code, .link-out { word-break: break-all; background:var(--field); border:1px sol
   padding:2px 6px; }
 .link-out { display:block; padding:10px; margin-top:8px; user-select:all; }
 video { display:block; width:100%; border-radius:6px; background:#000; }
+details.vid { border-top:1px solid var(--line); padding:10px 0; } details.vid summary { cursor:pointer; }
+details.vid p { margin:6px 0 10px; }
 @media (max-width: 560px) { .wide { display:none; } }
 """
 

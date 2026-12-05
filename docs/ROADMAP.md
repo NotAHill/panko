@@ -5,6 +5,13 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Walkthrough videos (2026-12-05):** 15 short narrated videos, one per part of Panko (why, the card, signing
+  in or installing, setup, a source, a model, reading, then a tour of every page), cut from the learner's own
+  recordings, with private text blurred, a title card, short notes and captions. Their titles and descriptions are
+  `help.VIDEOS`; the files aren't in the repo. The front door shows them on the sign-in and install pages when its
+  data folder has a `videos/` folder, and passes its address to every hosted Panko's help page
+  (`PANKO_VIDEOS_URL`); an installed Panko shows them once `help.VIDEOS_URL` names where they're published. Next:
+  copy them to the server, and decide where they live publicly for installed copies.
 - **Publish from the hub (2026-12-05):** the library page has two tabs, **browse** (decks to add; a deck you built
   is marked yours, with "publish a new version") and **share yours** (`#/library/share`), which does what `panko publish` does:
   a free check (what goes in, what's left out and why, which sources may share sentences, saved to hub.toml), the
@@ -32,8 +39,8 @@ Update the **Now** section at the end of every work session: it's what a fresh s
   added from setup or `panko init --add spanish`): its own reading instructions, references, speech-to-text language,
   voices and deck. Not yet tried with a real Spanish source in the learner's own Panko.
 - **Help and the demo (2026-12-04):** the hub's help page (how-tos, the tour, report a problem) and a demo video
-  slot on the front door's sign-in and install pages (`demo.mp4` in its data folder, or `PANKO_DEMO_URL`). Next:
-  record the demo on a fresh Panko (`hub-fresh`), then put it on the server or set `help.DEMO`.
+  slot on the front door's sign-in and install pages (`demo.mp4` in its data folder, or `PANKO_DEMO_URL`). Now
+  replaced by the walkthrough videos when they're there (below).
 - **Recording lessons (2026-12-03):** `panko record` / the hub's "● record a lesson" (sources page) saves the call's
   sound and your microphone as two aligned files in `data/recordings/` and adds them as a lesson source; next,
   `work transcribe`. Mac only (`uv sync --extra record`); macOS asks once for Microphone and Screen & System Audio
