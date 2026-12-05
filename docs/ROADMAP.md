@@ -5,6 +5,8 @@ Update the **Now** section at the end of every work session: it's what a fresh s
 `data/STATUS.md` (git-ignored), not here: this repo is public.
 
 ## Now (2026-12-03)
+- **Open sign-up (2026-12-05):** the front door can let anyone make an account (`PANKO_SIGNUP=N`: up to N accounts,
+  3 an hour per address); unset, it's invite-only as before. See DECISIONS.
 - **Walkthrough videos (2026-12-05):** 15 short narrated videos, one per part of Panko (why, the card, signing
   in or installing, setup, a source, a model, reading, then a tour of every page), cut from the learner's own
   recordings, with private text blurred, a title card, short notes and captions. Their titles and descriptions are

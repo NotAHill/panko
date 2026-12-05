@@ -56,6 +56,10 @@ docker compose -f deploy/compose.yml exec panko panko host invite --admin --note
 Open the link it prints, pick a name and a password: that's the admin account. Invite others from **admin** in the
 front door (a link that works once, for 7 days; send it yourself). `panko host users` lists everyone.
 
+To let anyone make an account instead, set `PANKO_SIGNUP` in `deploy/.env` to the most accounts you'll take (say
+50) and run `docker compose -f deploy/compose.yml up -d`; the sign-in page then links to `/host/signup`. Set it
+back to 0 to close it again.
+
 ## 5. Backups (before inviting anyone)
 
 1. Make a restic repository somewhere off this server (Oracle Object Storage, Backblaze B2, …) and put its settings

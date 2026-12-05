@@ -863,12 +863,21 @@ doesn't carry over.
 ## Walkthrough videos: short, one per part, files outside the repo (2026-12-05)
 One long demo would be watched once and never found again. Instead there are 15 short narrated videos, each about
 one part of Panko, so the help page and the sign-in page can show the one a learner needs. They're cut from screen
-recordings: dead time (pages loading, a crashed page) is cut, private text is blurred where it shows (the browser's
-tabs and bookmarks always; a teacher's name, home paths, file pickers, other apps and personal decks only while
-they're on screen), and each gets a title card, a few short notes burned in, and captions from a local transcript.
-The learner's own card counts and spend stay visible. The text (titles, what each shows) is in `help.VIDEOS`, so it
+recordings: dead time (pages loading, a crashed page) is cut, private text is blurred while it's on screen (the
+browser's tab groups, found frame by frame so the blur never lands on a window over them; a teacher's name, home
+paths, file pickers and autofill), and each gets a title card, a few short notes burned in, and captions from a local
+transcript. The learner's own decks, card counts, spend, tabs and Dock stay visible. The sound gets one steady level
+per video, with Anki's own audio turned down where it plays over the narration. The text (titles, what each shows) is in `help.VIDEOS`, so it
 is translated, tested and versioned with the code; the files (about 100 MB together) are not, since the repo is
 public and installs come from PyPI. They're served from the front door's own `videos/` folder (it tells each hosted
 Panko where, through `PANKO_VIDEOS_URL`), or from `help.VIDEOS_URL` once published somewhere public. With neither,
 the pages show the old single demo or nothing.
+
+## Open sign-up, behind a switch (2026-12-05)
+Invites kept the hosted Panko small while it was new, but every new learner had to ask first. Now the front door can
+let anyone make an account: `PANKO_SIGNUP=N` (deploy/.env) opens `/host/signup`, the same name-and-password form as
+an invite, up to N accounts in all, and 3 new accounts an hour from one address. Unset or 0 is invite-only, as
+before, so it can close again in a minute. It costs the server only disk and CPU: each account's model spend is its
+own key or its own Claude plan, and an admin's keys stay in the admin's own folder (never `PANKO_DEFAULT_*`, which
+every Panko gets). New accounts are never admins; invites still make those.
 

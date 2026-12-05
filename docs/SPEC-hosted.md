@@ -39,7 +39,9 @@ running), and it isolates them completely: one user's key, store or job can't re
 
 **The front door** is a small new app in this repo (`src/panko/host/`):
 - **Accounts.** Invite links you make on an admin page; the invited person picks a password (argon2), passkeys
-  later. Sessions in a signed cookie. No email sending needed at first: you send the link yourself.
+  later. Sessions in a signed cookie. No email sending needed at first: you send the link yourself. Or open sign-up
+  (`PANKO_SIGNUP=N`): anyone makes an account at `/host/signup`, up to N accounts, 3 an hour per address; never an
+  admin.
 - **Proxy.** `/` and `/api/*` go to the user's hub, `/mcp` to their MCP server, `/anki/*` to their hub's add-on
   routes. The hub trusts the front door's socket instead of its own launch token.
 - **Admin** (you only): invite, disable, see disk use and last activity per user, export or delete a user.

@@ -2,7 +2,7 @@
 
 The data folder is `--data`, else `PANKO_HOST_DATA`, else /srv/panko. Settings for `serve` come from flags or the
 environment (Compose sets them): PANKO_HOST_URL (the public address, for invite links), PANKO_QUOTA_GB,
-PANKO_UPLOAD_MB, PANKO_IDLE_MINUTES."""
+PANKO_UPLOAD_MB, PANKO_IDLE_MINUTES, PANKO_SIGNUP (open sign-up up to that many accounts; unset or 0: invites only)."""
 from __future__ import annotations
 
 import os
@@ -26,6 +26,8 @@ def add_parser(sub) -> None:
     sv.add_argument("--upload-mb", type=float, default=float(os.environ.get("PANKO_UPLOAD_MB") or 500))
     sv.add_argument("--idle", type=float, default=float(os.environ.get("PANKO_IDLE_MINUTES") or 20),
                     help="minutes before an idle user's Panko is stopped")
+    sv.add_argument("--signup", type=int, default=int(os.environ.get("PANKO_SIGNUP") or 0),
+                    help="let anyone make an account, up to this many accounts in all (0: invites only)")
     sv.add_argument("--proxy", default=os.environ.get("PANKO_TRUSTED_PROXY", "127.0.0.1"),
                     help="the address of the proxy in front (Caddy) whose X-Forwarded-* headers are trusted")
     iv = hs.add_parser("invite", help="print an invite link that works once (use --admin for the first account)")
@@ -54,7 +56,7 @@ def run(args, ap) -> None:
 
         from panko.host.app import app
         a = app(data, idle_minutes=args.idle, quota_gb=args.quota_gb, upload_mb=args.upload_mb, base_url=args.url,
-                self_url=f"http://127.0.0.1:{args.port}")
+                self_url=f"http://127.0.0.1:{args.port}", signup=args.signup)
         print(f"✻ Panko front door on http://{args.bind}:{args.port} (data in {data})", flush=True)
         uvicorn.run(a, host=args.bind, port=args.port, log_level="warning", proxy_headers=True,
                     forwarded_allow_ips=args.proxy)

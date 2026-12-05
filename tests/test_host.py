@@ -30,8 +30,10 @@ def data():
 @pytest.fixture(autouse=True)
 def no_throttle():
     host_app.FAILS.clear()
+    host_app.SIGNUPS.clear()
     yield
     host_app.FAILS.clear()
+    host_app.SIGNUPS.clear()
 
 
 def client(a, base="http://door.test"):
@@ -142,6 +144,40 @@ def test_an_invite_makes_the_account_and_signs_in(data):
     r = post(c, f"/host/invite/{token}", {"name": "omar", "password": PW, "password2": PW})
     assert r.status_code == 303 and st.by_name("omar")
     assert c.get(f"/host/invite/{token}").status_code == 404           # once only
+
+
+def test_sign_up_is_closed_unless_the_front_door_opens_it(data):
+    c = client(host_app.app(data))
+    assert "invite-only" in c.get("/host/login").text and "/host/signup" not in c.get("/host/login").text
+    assert c.get("/host/signup").status_code == 404
+    assert post(c, "/host/signup", {"name": "omar", "password": PW, "password2": PW}).status_code == 404
+    assert not host_app.app(data).state.door.store.users()
+
+
+def test_open_sign_up_makes_an_account_a_few_per_address_up_to_a_total(data):
+    a = host_app.app(data, signup=5)
+    st = a.state.door.store
+    c = client(a)
+    assert 'href="/host/signup"' in c.get("/host/login").text and "invite-only" not in c.get("/host/login").text
+    assert c.get("/host/signup").status_code == 200
+    assert post(c, "/host/signup", {"name": "omar", "password": PW, "password2": PW},
+                origin="http://evil.test").status_code == 403
+    assert "passwords aren&#x27;t the same" in post(c, "/host/signup", {"name": "omar", "password": PW,
+                                                                         "password2": PW + "x"}).text
+    r = post(c, "/host/signup", {"name": "Omar", "password": PW, "password2": PW})
+    assert r.status_code == 303 and r.headers["location"] == "/" and st.by_name("omar")["admin"] == 0
+    assert "omar" in c.get("/host/account").text                       # signed in
+    c2 = client(a)
+    assert "taken" in post(c2, "/host/signup", {"name": "omar", "password": PW, "password2": PW}).text
+    for name in ("amina", "yusuf"):
+        assert post(c2, "/host/signup", {"name": name, "password": PW, "password2": PW}).status_code == 303
+        c2.cookies.clear()
+    r = post(c2, "/host/signup", {"name": "zaid", "password": PW, "password2": PW})
+    assert r.status_code == 429 and not st.by_name("zaid")               # 3 an hour from one address
+    host_app.SIGNUPS.clear()
+    st.add_user("layla", PW), st.add_user("hamza", PW)                    # 5 accounts: full
+    assert c2.get("/host/signup").status_code == 503
+    assert post(c2, "/host/signup", {"name": "zaid", "password": PW, "password2": PW}).status_code == 503
 
 
 def test_admin_pages_are_for_admins(data):

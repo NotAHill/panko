@@ -1,4 +1,4 @@
-"""The front door: sign-in, invites, accounts and admin under /host/, and everything else proxied to the signed-in
+"""The front door: sign-in, invites (or open sign-up), accounts and admin under /host/, and everything else proxied to the signed-in
 user's own Panko over its Unix socket.
 
 Changes are guarded twice: the session cookie is SameSite=Lax, and every POST must come from this site's own pages
@@ -45,6 +45,8 @@ DROP_BACK = {b"connection", b"keep-alive", b"transfer-encoding", b"set-cookie", 
 LOGO = Path(__file__).resolve().parents[1] / "hub" / "static" / "logo.svg"
 FAILS: dict[str, list[float]] = {}
 FAIL_LIMIT, FAIL_WINDOW = 5, 900
+SIGNUPS: dict[str, list[float]] = {}
+SIGNUP_LIMIT, SIGNUP_WINDOW = 3, 3600       # open sign-up: new accounts per address per hour
 REGISTERED: dict[str, list[float]] = {}
 REGISTER_LIMIT = 30          # client registrations per address per hour (anyone can register; few need to)
 CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
@@ -56,8 +58,9 @@ CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET
 
 class Door:
     def __init__(self, data: Path, *, idle_minutes: float = 20, quota_gb: float = 5, upload_mb: float = 500,
-                 base_url: str = "", self_url: str = ""):
+                 base_url: str = "", self_url: str = "", signup: int = 0):
         self.data = Path(data)
+        self.signup = max(int(signup or 0), 0)      # open sign-up, up to this many accounts in all; 0: invites only
         self.data.mkdir(parents=True, exist_ok=True)
         os.chmod(self.data, 0o700)
         self.store = HostStore(self.data / "host.db")
@@ -159,8 +162,9 @@ def app(data: Path | str, **opts) -> Starlette:
         return with_session(RedirectResponse(nxt, 303), req, token)
 
     def login_page(nxt: str, err: str = "", name: str = "", status: int = 200):
-        return page("sign in", f"""<h1>sign in</h1><p class="muted">Panko is invite-only. Ask whoever runs it for an
-            invite link.</p>{f'<p class="err">{e(err)}</p>' if err else ''}
+        intro = ('New here? <a href="/host/signup">Make an account</a>: a name and a password.' if door.signup else
+                 'Panko is invite-only. Ask whoever runs it for an invite link.')
+        return page("sign in", f"""<h1>sign in</h1><p class="muted">{intro}</p>{f'<p class="err">{e(err)}</p>' if err else ''}
             <form method="post" action="/host/login?next={quote(nxt)}" class="box">
             <label for="n">name</label><input id="n" type="text" name="name" value="{e(name)}" autocomplete="username"
             autocapitalize="none" required autofocus>
@@ -201,9 +205,12 @@ def app(data: Path | str, **opts) -> Starlette:
                 else:
                     t = door.store.start_session(u["id"], req.headers.get("user-agent", ""))
                     return with_session(RedirectResponse("/", 303), req, t)
-        return page("invite", f"""<h1>welcome to Panko</h1><p class="muted">Pick a name and a password for your
-            account{' (an admin account)' if inv['admin'] else ''}. Your cards, sources and keys stay in your own folder
-            on this server.</p>{f'<p class="err">{e(err)}</p>' if err else ''}
+        return account_form("invite", err, name, " (an admin account)" if inv["admin"] else "")
+
+    def account_form(title: str, err: str, name: str, which: str = "", status: int = 200):
+        return page(title, f"""<h1>welcome to Panko</h1><p class="muted">Pick a name and a password for your
+            account{which}. Your cards, sources and keys stay in your own folder on this server.</p>
+            {f'<p class="err">{e(err)}</p>' if err else ''}
             <form method="post" class="box">
             <label for="n">name <span class="faint">letters, digits, - or _</span></label>
             <input id="n" type="text" name="name" value="{e(name)}" autocomplete="username" autocapitalize="none"
@@ -214,7 +221,44 @@ def app(data: Path | str, **opts) -> Starlette:
             <input id="p2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
             <div class="acts"><button class="pri">make my account</button></div></form>
             <p class="faint">What's kept and who can see it: <a href="/host/privacy">privacy</a>.</p>""",
-                    narrow=True)
+                    narrow=True, status=status)
+
+    # ---- open sign-up (PANKO_SIGNUP): anyone can make an account, a few per address an hour, up to a total
+    async def signup(req: Request):
+        if not door.signup:
+            return page("sign up", '<h1>sign up</h1><p class="err">Panko here is invite-only. Ask whoever runs it for '
+                        'an invite link.</p>', narrow=True, status=404)
+        if door.user(req):
+            return RedirectResponse("/", 303)
+        full = len(door.store.users()) >= door.signup
+        if full:
+            return page("sign up", '<h1>sign up</h1><p class="err">Panko here is full for now. <a href="/host/install">'
+                        'Run it on your own computer</a> instead: free, no sign-up.</p>', narrow=True, status=503)
+        err, name = "", ""
+        if req.method == "POST":
+            if not same_site(req):
+                return page("sign up", '<p class="err">Use the form on this page.</p>', narrow=True, status=403)
+            form = await req.form()
+            name, pw, pw2 = str(form.get("name", "")).strip().lower(), str(form.get("password", "")), \
+                str(form.get("password2", ""))
+            ip = req.client.host if req.client else "?"
+            now = time.time()
+            SIGNUPS[ip] = [t for t in SIGNUPS.get(ip, []) if now - t < SIGNUP_WINDOW]
+            if len(SIGNUPS[ip]) >= SIGNUP_LIMIT:
+                return account_form("sign up", "Too many new accounts from here. Try again in an hour.", name,
+                                    status=429)
+            if pw != pw2:
+                err = "The two passwords aren't the same."
+            else:
+                try:
+                    u = await asyncio.to_thread(door.store.add_user, name, pw)
+                except ValueError as ex:
+                    err = str(ex)
+                else:
+                    SIGNUPS[ip].append(now)
+                    t = door.store.start_session(u["id"], req.headers.get("user-agent", ""))
+                    return with_session(RedirectResponse("/", 303), req, t)
+        return account_form("sign up", err, name)
 
     async def privacy(req: Request):
         return page("privacy", PRIVACY, user=door.user(req))
@@ -557,8 +601,10 @@ def app(data: Path | str, **opts) -> Starlette:
         prev_, next_ = (vids[i - 1] if i else None), (vids[i + 1] if i + 1 < len(vids) else None)
         text = "".join(f"<p>{e(x)}</p>" for x in said(v["id"]))
         user = door.user(req)
-        way_in = ("" if user else '<p class="faint">Have an invite? <a href="/host/login">Sign in</a>. Or '
-                  '<a href="/host/install">run Panko on your own computer</a>: free, no sign-up.</p>')
+        way_in = ("" if user else
+                  '<p class="faint">' + ('<a href="/host/signup">Make an account</a> or <a href="/host/login">sign in</a>'
+                                         if door.signup else 'Have an invite? <a href="/host/login">Sign in</a>')
+                  + '. Or <a href="/host/install">run Panko on your own computer</a>: free, no sign-up.</p>')
         now = (f'<section class="player"><div>{video_tag(v, "metadata")}</div><div class="now">'
                f'<div class="kicker">{i + 1} of {len(vids)} · {e(v.get("part", ""))}</div>'
                f'<h1>{e(v["title"])}</h1><p class="muted">{e(v["about"])} <span class="faint nw">'
@@ -870,6 +916,7 @@ def app(data: Path | str, **opts) -> Starlette:
 
     routes = [Route("/host/login", login, methods=["GET", "POST"]), Route("/host/logout", logout, methods=["POST"]),
               Route("/host/invite/{token}", invite, methods=["GET", "POST"]), Route("/host/privacy", privacy),
+              Route("/host/signup", signup, methods=["GET", "POST"]),
               Route("/host/install", install), Route("/host/watch", watch), Route("/host/panko-sync.ankiaddon", addon),
               Route("/host/panko.mcpb", extension),
               Route("/host/pool/search", pool_search), Route("/host/pool/file/{name}", pool_file),
