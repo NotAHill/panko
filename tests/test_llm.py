@@ -270,3 +270,14 @@ def test_openai_compatible_request_goes_to_its_server(monkeypatch):
         Ask(id="1", system="s", parts=["x"], schema=SCHEMA))
     assert sent["url"] == "http://127.0.0.1:1234/v1/chat/completions" and sent["headers"] == {}
     assert ans.data == {"w": "lma"} and ans.cost == 0
+
+
+def test_a_servers_shared_anthropic_key_reaches_the_client(monkeypatch):
+    """On the server every Panko may get PANKO_DEFAULT_ANTHROPIC_API_KEY; the SDK itself only reads ANTHROPIC_API_KEY."""
+    from panko.providers.llm.claude import Claude
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("PANKO_DEFAULT_ANTHROPIC_API_KEY", "sk-ant-shared")
+    c = Claude({"model": "claude-opus-5-5"})
+    assert c.ready() and c.client.api_key == "sk-ant-shared"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-own")
+    assert Claude({"model": "claude-opus-5-5"}).client.api_key == "sk-ant-own"      # your own key wins

@@ -878,6 +878,11 @@ Invites kept the hosted Panko small while it was new, but every new learner had 
 let anyone make an account: `PANKO_SIGNUP=N` (deploy/.env) opens `/host/signup`, the same name-and-password form as
 an invite, up to N accounts in all, and 3 new accounts an hour from one address. Unset or 0 is invite-only, as
 before, so it can close again in a minute. It costs the server only disk and CPU: each account's model spend is its
-own key or its own Claude plan, and an admin's keys stay in the admin's own folder (never `PANKO_DEFAULT_*`, which
-every Panko gets). New accounts are never admins; invites still make those.
+own key or its own Claude plan, unless the server shares a model key (below). New accounts are never admins; invites
+still make those.
+
+A server can also share model keys while it's being tried out: `PANKO_DEFAULT_ANTHROPIC_API_KEY` and
+`PANKO_DEFAULT_OPENAI_API_KEY` in deploy/.env reach every Panko like the photo keys, a user's own key still wins, and
+every run still stops at its estimate over `budget_usd`. Everyone's reading and drawings then spend the server
+owner's credits, so with open sign-up it's for a short while; take the lines out and redeploy to stop.
 

@@ -44,9 +44,12 @@ class Claude(LLM):
             import os
 
             import anthropic
+
+            from panko.config import secret
             # an empty ANTHROPIC_BASE_URL in the environment would otherwise override the default endpoint
             base = os.environ.get("ANTHROPIC_BASE_URL") or self.cfg.get("base_url") or "https://api.anthropic.com"
-            self._client = anthropic.Anthropic(max_retries=5, base_url=base)
+            # the key through secret(), so a server's shared key (PANKO_DEFAULT_ANTHROPIC_API_KEY) works too
+            self._client = anthropic.Anthropic(api_key=secret("ANTHROPIC_API_KEY"), max_retries=5, base_url=base)
         return self._client
 
     # request building ------------------------------------------------------------------------------------------
